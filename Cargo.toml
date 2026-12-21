@@ -1,9 +1,9 @@
 [package]
-name = "speeds_and_feeds_rust"
+name = "cnc_parameters_calculator"
 version = "3.0.0"
 edition = "2021"
 authors = ["Ajay Oli"]
-description = "CNC Milling, Drilling, Tapping, Lathe Turning & Speeds/Feeds Physics Suite in Rust"
+description = "CNC Parameters Calculator for Milling, Drilling, Tapping, Lathe Turning & Machining Physics in Rust"
 
 [dependencies]
 serde = { version = "1.0", features = ["derive"] }

@@ -3,8 +3,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::thread;
 use std::time::Duration;
-use speeds_and_feeds_rust::cli;
-use speeds_and_feeds_rust::server::http::{bind_listener, start_with_listener, ServerConfig};
+use cnc_parameters_calculator::cli;
+use cnc_parameters_calculator::server::http::{bind_listener, start_with_listener, ServerConfig};
 
 fn main() {
     let args: Vec<String> = env::args().collect();
@@ -51,7 +51,7 @@ fn main() {
 
     println!();
     println!("  ================================================================");
-    println!("  🚀 Speeds & Feeds AJAY — CNC Milling, Drilling & Tapping Suite");
+    println!("  🚀 CNC Parameters Calculator — Milling, Drilling, Tapping & Turning");
     println!("  🦀 Native Rust Core & High-Performance Embedded Server");
     println!("  ================================================================");
     println!("  • Static Directory : {:?}", static_dir);
@@ -140,10 +140,10 @@ fn launch_browser_app(port: u16) {
 }
 
 fn print_help() {
-    println!("Speeds & Feeds AJAY — Rust CNC Suite");
+    println!("CNC Parameters Calculator — Rust CNC Engineering Suite");
     println!();
     println!("Usage:");
-    println!("  speeds_and_feeds_rust [OPTIONS]");
+    println!("  cnc_parameters_calculator [OPTIONS]");
     println!();
     println!("Options:");
     println!("  -i, --cli           Run the interactive terminal CLI menu");

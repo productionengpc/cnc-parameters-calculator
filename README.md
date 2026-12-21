@@ -1,4 +1,4 @@
-# 🦀 Speeds & Feeds AJAY — Rust Edition
+# 🦀 CNC Parameters Calculator
 
 A high-performance CNC Machining, Milling, Drilling, Tapping, Lathe Turning & Physics Engine written in **pure Rust**.
 
@@ -86,7 +86,7 @@ Executes all unit tests verifying the physics calculations, formulas, and data m
 ## 📁 Project Structure
 
 ```
-speeds_and_feeds_rust/
+cnc-parameters-calculator/
 ├── Cargo.toml                  # Cargo configuration & dependencies (serde, serde_json)
 ├── README.md                   # Complete documentation
 ├── src/

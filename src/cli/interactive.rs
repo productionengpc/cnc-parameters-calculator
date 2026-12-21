@@ -13,7 +13,7 @@ use std::path::Path;
 pub fn run_interactive_cli(tools_dir: &Path) {
     println!();
     println!("  ================================================================");
-    println!("  🛠️  Speeds & Feeds AJAY — CNC Engineering Suite (Rust Edition)");
+    println!("  🛠️  CNC Parameters Calculator — Engineering Suite (Rust)");
     println!("  ================================================================");
 
     loop {

@@ -39,7 +39,7 @@ pub fn start_server(config: ServerConfig) -> Result<(), Box<dyn std::error::Erro
 pub fn start_with_listener(listener: TcpListener, config: ServerConfig) -> Result<(), Box<dyn std::error::Error>> {
     let local_port = listener.local_addr()?.port();
     println!("  ================================================================");
-    println!("  ⚡ Speeds & Feeds AJAY — Rust Desktop Server Running!");
+    println!("  ⚡ CNC Parameters Calculator — Rust Desktop Server Running!");
     println!("  🚀 URL: http://127.0.0.1:{}", local_port);
     println!("  ================================================================");
 

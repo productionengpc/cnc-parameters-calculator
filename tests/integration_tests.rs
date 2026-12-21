@@ -1,21 +1,21 @@
-use speeds_and_feeds_rust::core::advisor::{generate_tool_advice, AdvisorInput, AdvisorOperation};
-use speeds_and_feeds_rust::core::drilling::{
+use cnc_parameters_calculator::core::advisor::{generate_tool_advice, AdvisorInput, AdvisorOperation};
+use cnc_parameters_calculator::core::drilling::{
     calculate_drilling, DrillFeedScale, DrillSubstrate, DrillingInput, HoleType,
 };
-use speeds_and_feeds_rust::core::inventory::{
+use cnc_parameters_calculator::core::inventory::{
     sanitize_tool_filename, ToolItem,
 };
-use speeds_and_feeds_rust::core::lathe::{
+use cnc_parameters_calculator::core::lathe::{
     calculate_lathe, LatheInput, LatheInsertGrade, LatheOperation,
 };
-use speeds_and_feeds_rust::core::materials::{
+use cnc_parameters_calculator::core::materials::{
     get_material, get_material_reference, parse_material_key, Coating, MaterialId, ToolMaterial,
 };
-use speeds_and_feeds_rust::core::milling::{
+use cnc_parameters_calculator::core::milling::{
     calculate_milling, CalcMode, MillingInput,
 };
-use speeds_and_feeds_rust::core::rotary::{calculate_rotary, RotaryInput};
-use speeds_and_feeds_rust::core::tapping::{calculate_tapping, TappingInput};
+use cnc_parameters_calculator::core::rotary::{calculate_rotary, RotaryInput};
+use cnc_parameters_calculator::core::tapping::{calculate_tapping, TappingInput};
 
 #[test]
 fn test_milling_aluminum_calculation() {
