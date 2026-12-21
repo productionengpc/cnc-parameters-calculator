@@ -1,0 +1,14 @@
+{
+  "id": "tool_1_4in_steel_4f",
+  "name": "1/4 Inch 4-Flute Steel Endmill",
+  "diameter": 0.25,
+  "flutes": 4,
+  "fluteLength": 0.75,
+  "overallLength": 2.5,
+  "stickout": 1.25,
+  "toolType": "flat",
+  "cornerRadius": 0,
+  "toolMaterial": "carbide",
+  "coating": "altin",
+  "unit": "imperial"
+}

@@ -1,0 +1,14 @@
+{
+  "id": "tool_10mm_alu_3f",
+  "name": "10mm 3-Flute Aluminum Endmill",
+  "diameter": 10,
+  "flutes": 3,
+  "fluteLength": 25,
+  "overallLength": 75,
+  "stickout": 35,
+  "toolType": "flat",
+  "cornerRadius": 0.5,
+  "toolMaterial": "carbide",
+  "coating": "dlc",
+  "unit": "metric"
+}

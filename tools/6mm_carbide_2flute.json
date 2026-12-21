@@ -1,0 +1,14 @@
+{
+  "id": "tool_6mm_carbide_2f",
+  "name": "6mm 2-Flute Carbide Endmill",
+  "diameter": 6,
+  "flutes": 2,
+  "fluteLength": 18,
+  "overallLength": 50,
+  "stickout": 25,
+  "toolType": "flat",
+  "cornerRadius": 0,
+  "toolMaterial": "carbide",
+  "coating": "tialn",
+  "unit": "metric"
+}

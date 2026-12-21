@@ -1,0 +1,13 @@
+[package]
+name = "speeds_and_feeds_rust"
+version = "3.0.0"
+edition = "2021"
+authors = ["Ajay Oli"]
+description = "CNC Milling, Drilling, Tapping, Lathe Turning & Speeds/Feeds Physics Suite in Rust"
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+[build-dependencies]
+winres = "0.1.12"
