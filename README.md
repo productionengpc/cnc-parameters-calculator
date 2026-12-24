@@ -1,142 +1,133 @@
-# 🦀 CNC Parameters Calculator
+# CNC Parameters Calculator
 
-A high-performance CNC Machining, Milling, Drilling, Tapping, Lathe Turning & Physics Engine written in **pure Rust**.
+A high-performance, zero-bloat **CNC Machining & Cutting Physics Calculator** written in **pure Rust** (`cnc_parameters_calculator` v3.0.0) for **Milling**, **Drilling & Pecking**, **Rigid Tapping**, **Lathe Turning**, **4th-Axis Rotary**, and **Tool Library Management**.
 
----
-
-## 🌟 Key Features
-
-1. **High-Performance Milling Physics Engine (`src/core/milling.rs`)**:
-   - Spindle RPM and table feed rate calculations with machine RPM limits.
-   - Radial Chip Thinning Factor (RCTF) compensation for light radial stepovers ($WOC < 50\%$).
-   - Feed $\to$ RPM back-calculation mode.
-   - Specific cutting force ($k_c$), Spindle Power (kW & HP), and Spindle Torque ($N\cdot m$ & $ft\cdot lb$).
-   - Cantilever beam tool deflection ($\delta = \frac{F_c \cdot L^3}{3 \cdot E \cdot I}$) with warnings for $L/D > 4$ and deflection $> 10\mu m$.
-   - Material Removal Rate (MRR) in $cm^3/min$ and $in^3/min$.
-   - Surface finish theoretical scallop height ($R_a$ in $\mu m$ and $\mu in$).
-   - Taylor tool life estimation ($V \cdot T^n = C$).
-   - Clean, ready-to-run G-code generator.
-
-2. **Dedicated Drilling & Pecking Engine (`src/core/drilling.rs`)**:
-   - Substrate multipliers for HSS, Cobalt, Carbide, and Indexable Inserts.
-   - Point tip breakout length calculation for $118^\circ$ and $135^\circ$ drill angles.
-   - Automated cycle selection: **G81** (standard), **G73** (high-speed chip break), **G83** (deep hole full retract pecking).
-   - Progressive pecking schedule ($Q_1$, $Q_{sub}$, $Q_{min}$).
-   - Thrust force and drilling torque estimation.
-
-3. **Rigid Tapping Engine (`src/core/tapping.rs`)**:
-   - Complete Metric tap database (**M3x0.5** through **M16x2.0**).
-   - Complete Imperial UNC tap database (**4-40** through **1/2-13**).
-   - Synchronous feed rate ($V_f = RPM \times Pitch$) and pre-drill tap sizes.
-
-4. **Tormach 15L Slant-PRO Lathe Turning (`src/core/lathe.rs`)**:
-   - Operations: OD Turning, ID Boring, Facing, Parting/Grooving, and Threading.
-   - Spindle speed clamping to machine range ($75 - 3,000$ RPM).
-   - Facing cycle time and pass counter.
-   - Two-line **G76** threading cycle generator.
-
-5. **Tool Advisor (`src/core/advisor.rs`)**:
-   - Automated cutting recipes for Adaptive HSM / Trochoidal, Roughing, Slotting, Finishing, and Facing.
-
-6. **Tool Inventory Manager (`src/core/inventory.rs`)**:
-   - JSON tool library management with automatic disk sync in `tools/`.
-
-7. **Embedded Web Server & Desktop GUI (`src/server/`)**:
-   - Built-in multi-threaded HTTP server using standard library `std::net::TcpListener` (0 external network dependencies).
-   - Full REST API endpoints (`/api/calculate/...`, `/api/materials`, `/api/tools`).
-   - Automatically launches in standalone desktop app window mode.
-
-8. **Interactive Terminal CLI (`src/cli/`)**:
-   - Interactive terminal menu for running calculations, browsing materials, and managing tools without opening a browser.
+Runs completely offline with a built-in multi-threaded HTTP server (`std::net::TcpListener`, zero external web framework dependencies), a desktop web app interface, a JSON REST API, and an interactive terminal CLI.
 
 ---
 
-## 🚀 How to Run
+## Key Capabilities
 
-### 1. Run Desktop Web Application (Default)
+| Module | Source | What It Calculates |
+|---|---|---|
+| **Milling Physics** | `src/core/milling.rs` | Spindle RPM (clamped to machine limits), table feed rate, Radial Chip Thinning Factor (**RCTF**) for $WOC < 50\%$, Feed → RPM back-calculation, specific cutting force ($k_c$), spindle power ($\text{kW}$ / $\text{HP}$) & torque ($\text{N}\cdot\text{m}$ / $\text{ft}\cdot\text{lb}$), cantilever beam tool deflection ($\delta = \frac{F_c L^3}{3 E I}$) with $L/D > 4$ & $\delta > 10\,\mu\text{m}$ warnings, MRR ($\text{cm}^3/\text{min}$ & $\text{in}^3/\text{min}$), theoretical surface scallop height ($R_a$), Taylor tool life ($V T^n = C$), and ready-to-run G-code. |
+| **Drilling & Pecking** | `src/core/drilling.rs` | Tool substrate multipliers (HSS, Cobalt, Carbide, Indexable Inserts), point-tip breakout length ($118^\circ$ and $135^\circ$), automatic canned cycle selection (**G81** standard, **G73** chip-break, **G83** deep-hole full retract), progressive pecking schedule ($Q_1$, $Q_{\text{sub}}$, $Q_{\text{min}}$), thrust force, and drilling torque. |
+| **Rigid Tapping** | `src/core/tapping.rs` | Complete **Metric** (**M3×0.5** – **M16×2.0**) and **Imperial UNC** (**4-40** – **1/2-13**) tap tables, synchronous feed rate ($V_f = \text{RPM} \times \text{Pitch}$), and recommended pre-drill tap sizes. |
+| **Lathe Turning (Tormach 15L Slant-PRO)** | `src/core/lathe.rs` | OD Turning, ID Boring, Facing (with pass counter & cycle time), Parting/Grooving, spindle speed clamping ($75\text{–}3{,}000\text{ RPM}$), and two-line **G76** threading cycle generation. |
+| **4th-Axis Rotary** | `src/core/rotary.rs` | Linear feed rate to rotary degrees-per-minute ($\text{deg/min}$) conversion for 4th-axis indexing and simultaneous machining. |
+| **Tool Advisor** | `src/core/advisor.rs` | Strategy-based cutting recipes for **Adaptive HSM / Trochoidal**, **Roughing**, **Slotting**, **Finishing**, and **Facing**. |
+| **Materials Database** | `src/core/materials.rs` | 10 built-in engineering materials with $k_c$, SFM curves, and machining reference notes: **Aluminum**, **Mild Steel**, **Tool Steel**, **Stainless Steel**, **Brass**, **Delrin**, **Titanium**, **Hardened Steel**, **Wood**, and **Inconel**. |
+| **Tool Inventory** | `src/core/inventory.rs` | Persistent JSON tool crib synced directly with the `tools/` directory (ships with sample metric and imperial carbide endmills). |
+| **Embedded Web App & CLI** | `src/server/`, `src/cli/` | Multi-threaded stdlib HTTP server + REST API launching in a standalone browser app window (`1380×900`), plus a full interactive terminal CLI (`--cli`). |
+
+---
+
+## Requirements
+
+- **Rust Toolchain:** `rustc` & `cargo` (Rust 2021 edition)
+- **Crate Dependencies (`Cargo.toml`):** Only `serde` + `serde_json` (plus `winres` on Windows for app icon embedding)
+
+---
+
+## Quick Start
+
+### Windows 1-Click Launchers
+- **Desktop Web App:** Double-click `run_app.bat` (runs `target\release\cnc_parameters_calculator.exe` if built, otherwise builds & launches via `cargo run --release`).
+- **Interactive Terminal CLI:** Double-click `run_cli.bat`.
+
+### Running via Cargo
+
 ```bash
-cargo run
-```
-This compiles the Rust binary, starts the embedded server at `http://127.0.0.1:8080`, and automatically launches the dedicated desktop application window.
+# 1. Start the embedded server (http://127.0.0.1:8080) & auto-open desktop app window
+cargo run --release
 
-Custom port:
+# 2. Custom HTTP port
+cargo run --release -- --port 9000
+
+# 3. Headless / server-only mode (do not auto-launch browser)
+cargo run --release -- --no-browser
+
+# 4. Interactive terminal CLI mode
+cargo run --release -- --cli
+
+# 5. Show CLI usage help
+cargo run -- --help
+```
+
+### Building a Standalone Release Binary
+
 ```bash
-cargo run -- --port 9000
+cargo build --release
+# Output: target/release/cnc_parameters_calculator.exe (Windows)
 ```
 
-Headless / Server-only mode (without auto-launching browser):
-```bash
-cargo run -- --no-browser
-```
+### Running Tests
 
-### 2. Run Interactive Terminal CLI
-```bash
-cargo run -- --cli
-```
-Opens the interactive terminal menu to run calculations directly from the command line.
-
-### 3. Run Test Suite
 ```bash
 cargo test
 ```
-Executes all unit tests verifying the physics calculations, formulas, and data models.
+
+Runs the full integration and physics verification suite in `tests/integration_tests.rs`.
 
 ---
 
-## 📁 Project Structure
+## REST API Reference
 
-```
-cnc-parameters-calculator/
-├── Cargo.toml                  # Cargo configuration & dependencies (serde, serde_json)
-├── README.md                   # Complete documentation
-├── src/
-│   ├── lib.rs                  # Library crate root (exports core, server, cli)
-│   ├── main.rs                 # Application entry point & CLI argument parser
-│   ├── core/                   # Pure Rust calculation engines
-│   │   ├── mod.rs
-│   │   ├── materials.rs        # Materials, kc, SFM curves, Tool #9 benchmarks
-│   │   ├── milling.rs          # Milling RPM, feed, deflection, power, G-code
-│   │   ├── drilling.rs         # Drilling, tip length, pecking schedules (G81/G73/G83)
-│   │   ├── tapping.rs          # Metric & Imperial rigid tapping tables
-│   │   ├── rotary.rs           # 4th axis degrees per minute conversion
-│   │   ├── lathe.rs            # Tormach 15L turning, facing, G76 threading
-│   │   ├── advisor.rs          # Tool advisor recipe generator
-│   │   └── inventory.rs        # Tool JSON serialization & tools/ folder sync
-│   ├── server/                 # Embedded HTTP server & REST API
-│   │   ├── mod.rs
-│   │   ├── http.rs             # Multi-threaded standard library HTTP server
-│   │   └── api.rs              # REST API handlers for JSON requests
-│   └── cli/                    # Interactive terminal interface
-│       ├── mod.rs
-│       └── interactive.rs      # Interactive CLI prompts & ASCII readouts
-├── static/                     # Web UI assets (HTML, CSS, JS, icons)
-│   ├── index.html
-│   ├── styles.css
-│   ├── app.js
-│   ├── logo.png
-│   └── app.ico
-├── tools/                      # Tool inventory JSON files
-│   ├── 10mm_aluminum_3flute.json
-│   ├── 1_4in_steel_4flute.json
-│   └── 6mm_carbide_2flute.json
-└── tests/
-    └── integration_tests.rs    # Comprehensive unit tests
-```
-
----
-
-## 🔌 REST API Endpoints
+When running in server mode (`http://127.0.0.1:8080` by default), all calculation engines and tool crib operations are exposed over JSON HTTP endpoints:
 
 | Method | Endpoint | Description |
 |---|---|---|
-| `POST` | `/api/calculate/milling` | Calculate milling speeds, feeds, deflection, power, G-code |
-| `POST` | `/api/calculate/drilling` | Calculate drill speeds, feeds, pecking schedule (G81/G73/G83) |
-| `POST` | `/api/calculate/tapping` | Calculate synchronous tapping feed & tap drill size |
-| `POST` | `/api/calculate/rotary` | Calculate 4th axis degree per minute feed |
-| `POST` | `/api/calculate/lathe` | Calculate lathe turning, facing passes, G76 threading |
-| `POST` | `/api/calculate/advisor` | Get cutting recipe recommendation |
-| `GET` | `/api/materials` | Get list of all materials and cutting parameters |
-| `GET` | `/api/tools` | Load all tools from `tools/` directory |
-| `POST` | `/api/tools` | Save or update tool in `tools/` directory |
-| `DELETE` | `/api/tools/{name}` | Delete tool from `tools/` directory |
+| `POST` | `/api/calculate/milling` | Compute milling RPM, feed, RCTF, deflection, power/torque, MRR, $R_a$, tool life & G-code |
+| `POST` | `/api/calculate/drilling` | Compute drill RPM, feed, tip breakout, pecking schedule (`G81`/`G73`/`G83`), thrust & torque |
+| `POST` | `/api/calculate/tapping` | Compute rigid tapping synchronous feed and pre-drill size (Metric / UNC) |
+| `POST` | `/api/calculate/rotary` | Convert linear surface feed to 4th-axis degrees per minute |
+| `POST` | `/api/calculate/lathe` | Compute OD/ID turning, facing passes/time, parting, and two-line `G76` threading |
+| `POST` | `/api/calculate/advisor` | Generate recommended cutting parameters by strategy (Adaptive HSM, Roughing, Slotting, Finishing, Facing) |
+| `GET` | `/api/materials` | List all 10 built-in materials and cutting definitions |
+| `GET` | `/api/materials/{key}` | Fetch detailed material definition and machining reference notes |
+| `GET` | `/api/tools` | Load all saved tools from `tools/` |
+| `POST` | `/api/tools` | Create or update a tool JSON file in `tools/` |
+| `DELETE` | `/api/tools/{name}` | Remove a tool from `tools/` |
 
+---
+
+## Project Structure
+
+```text
+cnc-parameters-calculator/
+├── Cargo.toml                  # Crate manifest (v3.0.0, serde + serde_json + winres)
+├── build.rs                    # Windows resource / icon embedding build script
+├── run_app.bat                 # Windows launcher for Desktop Web App mode
+├── run_cli.bat                 # Windows launcher for Interactive CLI mode
+├── SpeedsAndFeedsPro.cs        # Legacy C# Windows tray/app launcher wrapper
+├── CHANGELOG.md                # Release history
+├── src/
+│   ├── lib.rs                  # Library root exporting core, server, and cli
+│   ├── main.rs                 # Entry point, CLI flag parser & app-window launcher
+│   ├── core/                   # Pure Rust physics & machining engines
+│   │   ├── materials.rs        # 10-material database, kc, SFM curves & reference data
+│   │   ├── milling.rs          # Milling physics, RCTF, deflection, power, MRR, Ra & G-code
+│   │   ├── drilling.rs         # Drilling, tip length, G81/G73/G83 pecking & thrust/torque
+│   │   ├── tapping.rs          # Metric & UNC rigid tapping database
+│   │   ├── lathe.rs            # Tormach 15L turning, facing, parting & G76 threading
+│   │   ├── rotary.rs           # 4th-axis rotary feed rate conversion
+│   │   ├── advisor.rs          # Cutting strategy recipe advisor
+│   │   └── inventory.rs        # Tool JSON persistence in tools/
+│   ├── server/
+│   │   ├── http.rs             # Multi-threaded std::net::TcpListener HTTP server
+│   │   └── api.rs              # JSON REST API router & handlers
+│   └── cli/
+│       └── interactive.rs      # Interactive terminal menus & formatted readouts
+├── static/                     # Frontend Web UI (index.html, styles.css, app.js, logo.png, app.ico)
+├── tools/                      # Saved JSON tool library (sample 6mm, 10mm & 1/4" endmills)
+└── tests/
+    └── integration_tests.rs    # Automated physics & formula verification tests
+```
+
+---
+
+## Safety Disclaimer
+
+Calculated speeds, feeds, pecking cycles, and generated G-code are engineering estimates. Always verify tool clearances, workholding rigidity, machine spindle limits, coolant strategy, and single-block dry runs before cutting metal.
+
+See [CHANGELOG.md](CHANGELOG.md) for version history.
