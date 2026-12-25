@@ -528,12 +528,22 @@ document.querySelectorAll('#toolMatRadios button').forEach(btn => {
 });
 
 // Chipload Mode Radios
+function setChipMode(mode) {
+  chipMode = mode === 'manual' ? 'manual' : 'auto';
+  document.querySelectorAll('#chipModeRadios button').forEach(b => {
+    b.classList.toggle('active', b.dataset.chipmode === chipMode);
+  });
+  if (el('chipload')) {
+    el('chipload').disabled = false;
+  }
+}
+
 document.querySelectorAll('#chipModeRadios button').forEach(btn => {
   btn.addEventListener('click', () => {
-    document.querySelectorAll('#chipModeRadios button').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
-    chipMode = btn.dataset.chipmode;
-    el('chipload').disabled = (chipMode === 'auto');
+    setChipMode(btn.dataset.chipmode);
+    if (chipMode === 'manual' && el('chipload')) {
+      el('chipload').focus();
+    }
     calc();
   });
 });
@@ -771,7 +781,8 @@ function applyOperationBasis(presetKey) {
   // 2. APPLY CHIPLOAD (fz)
   if (op.fz !== null && el('chipload')) {
     const fzVal = unit === 'metric' ? op.fz : op.fz / IN_TO_MM;
-    el('chipload').value = (unit === 'metric' ? fzVal : fzVal).toFixed(unit === 'metric' ? 4 : 5);
+    setChipMode('manual');
+    el('chipload').value = fzVal.toFixed(unit === 'metric' ? 4 : 5);
   }
 
   // 3. APPLY WOC %
@@ -953,9 +964,19 @@ docNum.addEventListener('input', () => { resetOperationBasisToCustom(); docSlide
 
 [
   el('material'), el('coating'), el('flutes'),
-  el('stickout'), el('chipload'), el('partDia'), el('rotFeed'),
+  el('stickout'), el('partDia'), el('rotFeed'),
   el('cutDistance'), el('cutPasses')
 ].forEach(input => input.addEventListener('input', calc));
+
+if (el('chipload')) {
+  el('chipload').addEventListener('input', () => {
+    if (chipMode !== 'manual') {
+      setChipMode('manual');
+    }
+    resetOperationBasisToCustom();
+    calc();
+  });
+}
 
 if (el('diameter')) {
   el('diameter').addEventListener('input', () => {
@@ -2919,6 +2940,7 @@ function restoreSessionState() {
     if (data.flutes && el('flutes')) el('flutes').value = data.flutes;
     if (data.stickout && el('stickout')) el('stickout').value = data.stickout;
     if (data.coating && el('coating')) el('coating').value = data.coating;
+    if (data.chipMode) setChipMode(data.chipMode);
     if (data.chipload && el('chipload')) el('chipload').value = data.chipload;
     if (data.doc && el('doc')) {
       el('doc').value = data.doc;
@@ -2950,6 +2972,7 @@ function initResetSessionButton() {
         if (el('aggNum')) el('aggNum').value = 50;
         if (el('aggressiveness')) el('aggressiveness').value = 50;
         if (el('opBasis')) el('opBasis').value = 'custom';
+        setChipMode('auto');
         userSetDoc = false;
         showToast('Settings reset to factory defaults!', 'info');
         calc();

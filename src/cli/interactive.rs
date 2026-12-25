@@ -88,6 +88,13 @@ fn cli_milling() {
     let woc_pct_str = prompt("Radial Width of Cut (WOC) in % (e.g. 50)", "50");
     let woc_pct: f64 = woc_pct_str.parse::<f64>().unwrap_or(50.0) / 100.0;
 
+    let fz_str = prompt("Feed per Tooth (fz) in mm/tooth (or 'auto')", "auto");
+    let user_chipload_mm: Option<f64> = if fz_str.eq_ignore_ascii_case("auto") {
+        None
+    } else {
+        fz_str.parse::<f64>().ok().filter(|&v| v > 0.0)
+    };
+
     let input = MillingInput {
         material: mat_id,
         tool_material: ToolMaterial::Carbide,
@@ -101,7 +108,7 @@ fn cli_milling() {
         calc_mode: CalcMode::VcToRpm,
         user_feed_mmpm: None,
         user_vc_m_min: None,
-        user_chipload_mm: None,
+        user_chipload_mm,
         max_rpm: Some(10000.0),
         cut_distance_mm: Some(500.0),
         passes: Some(1),
