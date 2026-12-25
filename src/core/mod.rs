@@ -6,4 +6,5 @@ pub mod rotary;
 pub mod lathe;
 pub mod advisor;
 pub mod inventory;
+pub mod helpers;
 

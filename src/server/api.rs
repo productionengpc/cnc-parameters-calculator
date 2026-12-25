@@ -1,6 +1,9 @@
 use std::path::Path;
 use crate::core::advisor::{generate_tool_advice, AdvisorInput};
 use crate::core::drilling::{calculate_drilling, DrillingInput};
+use crate::core::helpers::{
+    calculate_helical, calculate_thread_mill, HelicalInput, ThreadMillInput,
+};
 use crate::core::inventory::{
     delete_tool_from_directory, load_tools_from_directory, save_tool_to_directory, ToolItem,
 };
@@ -97,6 +100,24 @@ pub fn handle_api(
                     ApiResponse::ok_json(&out)
                 }
                 Err(e) => ApiResponse::error(400, &format!("Invalid advisor input: {}", e)),
+            }
+        }
+        ("POST", "/api/calculate/helical") => {
+            match serde_json::from_slice::<HelicalInput>(body) {
+                Ok(input) => {
+                    let out = calculate_helical(&input);
+                    ApiResponse::ok_json(&out)
+                }
+                Err(e) => ApiResponse::error(400, &format!("Invalid helical input: {}", e)),
+            }
+        }
+        ("POST", "/api/calculate/thread_mill") => {
+            match serde_json::from_slice::<ThreadMillInput>(body) {
+                Ok(input) => {
+                    let out = calculate_thread_mill(&input);
+                    ApiResponse::ok_json(&out)
+                }
+                Err(e) => ApiResponse::error(400, &format!("Invalid thread mill input: {}", e)),
             }
         }
         ("GET", "/api/materials") => {
