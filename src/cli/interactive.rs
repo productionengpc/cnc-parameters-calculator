@@ -113,6 +113,8 @@ fn cli_milling() {
         cut_distance_mm: Some(500.0),
         passes: Some(1),
         unit_system: None,
+        spindle_hp: None,
+        max_feed_xy_mmpm: None,
     };
 
     let out = calculate_milling(&input);
@@ -235,6 +237,9 @@ fn cli_lathe() {
         face_diameter_mm: None,
         face_stock_mm: None,
         thread_pitch_mm: None,
+        min_rpm: None,
+        max_rpm: None,
+        spindle_hp: None,
     };
 
     let out = calculate_lathe(&input);

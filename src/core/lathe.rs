@@ -74,12 +74,26 @@ pub fn get_lathe_baseline(mat_key: &str) -> LatheBaseline {
             gcode: "G01 Z-50.0 F0.12",
             tip: "Stainless 304 requires sharp positive-rake inserts to prevent work-hardening during turning.",
         },
-        "titanium_gr5" | "titanium" => LatheBaseline {
+        "titanium_gr5" | "titanium" | "ti" => LatheBaseline {
             vc_range: (40.0, 85.0),
             fr_range: (0.08, 0.15),
             ap_range: (0.3, 1.2),
             gcode: "G01 Z-50.0 F0.10",
             tip: "Titanium generates intense edge heat — use flood coolant and moderate cutting speeds.",
+        },
+        "hardenedsteel" | "hardened" | "hrc" => LatheBaseline {
+            vc_range: (45.0, 95.0),
+            fr_range: (0.05, 0.12),
+            ap_range: (0.2, 0.8),
+            gcode: "G01 Z-30.0 F0.08",
+            tip: "Hardened steel (50+ HRC) requires CBN or ceramic inserts, light DOC, and rigid setup.",
+        },
+        "inconel" | "superalloy" => LatheBaseline {
+            vc_range: (25.0, 55.0),
+            fr_range: (0.06, 0.12),
+            ap_range: (0.2, 0.8),
+            gcode: "G01 Z-25.0 F0.08",
+            tip: "Inconel work-hardens rapidly — use low cutting speed, sharp positive-rake carbide, and heavy flood coolant.",
         },
         "brass" | "bronze" => LatheBaseline {
             vc_range: (180.0, 350.0),
@@ -88,12 +102,19 @@ pub fn get_lathe_baseline(mat_key: &str) -> LatheBaseline {
             gcode: "G01 Z-50.0 F0.20",
             tip: "Brass turns rapidly — zero or slightly negative rake prevents tool grabbing.",
         },
-        "plastic" | "delrin" => LatheBaseline {
+        "plastic" | "delrin" | "acetal" => LatheBaseline {
             vc_range: (250.0, 500.0),
             fr_range: (0.15, 0.40),
             ap_range: (1.0, 4.0),
             gcode: "G01 Z-50.0 F0.25",
             tip: "High feed rates & sharp polished tooling prevent plastic from melting on the lathe.",
+        },
+        "wood" | "mdf" => LatheBaseline {
+            vc_range: (300.0, 600.0),
+            fr_range: (0.15, 0.45),
+            ap_range: (1.0, 5.0),
+            gcode: "G01 Z-50.0 F0.30",
+            tip: "Use very sharp positive-rake tooling with dust collection; avoid coolant on wood.",
         },
         _ => LatheBaseline {
             // Aluminum default
@@ -122,6 +143,12 @@ pub struct LatheInput {
     pub face_diameter_mm: Option<f64>,
     pub face_stock_mm: Option<f64>,
     pub thread_pitch_mm: Option<f64>,
+    #[serde(default)]
+    pub min_rpm: Option<f64>,
+    #[serde(default)]
+    pub max_rpm: Option<f64>,
+    #[serde(default)]
+    pub spindle_hp: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -179,12 +206,16 @@ pub fn calculate_lathe(input: &LatheInput) -> LatheOutput {
         }
     };
 
+    let min_rpm = input.min_rpm.unwrap_or(TORMACH_LATHE_MIN_RPM).max(1.0);
+    let max_rpm = input.max_rpm.unwrap_or(TORMACH_LATHE_MAX_RPM).max(min_rpm);
+    let lathe_hp = input.spindle_hp.unwrap_or(TORMACH_LATHE_HP_CONT).max(0.25);
+
     let target_rpm = (vc_m_min * 1000.0) / (std::f64::consts::PI * d_mm);
     let clamped_rpm = target_rpm
-        .max(TORMACH_LATHE_MIN_RPM)
-        .min(TORMACH_LATHE_MAX_RPM)
+        .max(min_rpm)
+        .min(max_rpm)
         .round();
-    let is_clamped = target_rpm > TORMACH_LATHE_MAX_RPM || target_rpm < TORMACH_LATHE_MIN_RPM;
+    let is_clamped = target_rpm > max_rpm || target_rpm < min_rpm;
 
     let vc_actual_m_min = (clamped_rpm * std::f64::consts::PI * d_mm) / 1000.0;
     let sfm_actual = vc_actual_m_min / SFM_TO_VC;
@@ -196,7 +227,7 @@ pub fn calculate_lathe(input: &LatheInput) -> LatheOutput {
     let mrr_mm3_sec = (mrr_cm3_min * 1000.0) / 60.0;
     let power_kw = (mrr_mm3_sec * mat.kc) / (1e6 * 0.80);
     let power_hp = power_kw * 1.34102;
-    let load_pct = (((power_hp / TORMACH_LATHE_HP_CONT) * 100.0).round() as u32).min(200);
+    let load_pct = (((power_hp / lathe_hp) * 100.0).round() as u32).min(200);
 
     let torque_nm = if clamped_rpm > 0.0 { (power_kw * 9548.8) / clamped_rpm } else { 0.0 };
     let torque_ftlb = torque_nm * 0.73756;

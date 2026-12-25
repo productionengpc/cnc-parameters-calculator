@@ -2,6 +2,9 @@ use cnc_parameters_calculator::core::advisor::{generate_tool_advice, AdvisorInpu
 use cnc_parameters_calculator::core::drilling::{
     calculate_drilling, DrillFeedScale, DrillSubstrate, DrillingInput, HoleType,
 };
+use cnc_parameters_calculator::core::helpers::{
+    calculate_helical, calculate_thread_mill, HelicalInput, ThreadMillInput,
+};
 use cnc_parameters_calculator::core::inventory::{
     sanitize_tool_filename, ToolItem,
 };
@@ -37,6 +40,8 @@ fn test_milling_aluminum_calculation() {
         cut_distance_mm: Some(500.0),
         passes: Some(1),
         unit_system: None,
+        spindle_hp: None,
+        max_feed_xy_mmpm: None,
     };
 
     let out = calculate_milling(&input);
@@ -72,6 +77,8 @@ fn test_chip_thinning_factor() {
         cut_distance_mm: None,
         passes: None,
         unit_system: None,
+        spindle_hp: None,
+        max_feed_xy_mmpm: None,
     };
     let out_thin = calculate_milling(&input_thin);
     assert!(out_thin.chip_thinning_factor > 1.5, "Chip thinning factor should be > 1.5 for 10% WOC: {}", out_thin.chip_thinning_factor);
@@ -103,6 +110,8 @@ fn test_feed_to_rpm_mode() {
         cut_distance_mm: None,
         passes: None,
         unit_system: None,
+        spindle_hp: None,
+        max_feed_xy_mmpm: None,
     };
 
     let out = calculate_milling(&input);
@@ -189,6 +198,9 @@ fn test_lathe_tormach_limits() {
         face_diameter_mm: None,
         face_stock_mm: None,
         thread_pitch_mm: None,
+        min_rpm: None,
+        max_rpm: None,
+        spindle_hp: None,
     };
     let out_large = calculate_lathe(&input_large);
     assert_eq!(out_large.rpm, 75.0, "RPM should be clamped to 75 RPM minimum");
@@ -262,4 +274,67 @@ fn test_tool_inventory_serialization() {
     let deserialized: ToolItem = serde_json::from_str(&serialized).expect("Must deserialize tool");
     assert_eq!(deserialized.name, tool.name);
     assert_eq!(deserialized.diameter, 8.0);
+}
+
+#[test]
+fn test_lathe_hard_materials_do_not_fallback_to_aluminum() {
+    use cnc_parameters_calculator::core::lathe::get_lathe_baseline;
+    let alu = get_lathe_baseline("alu");
+    let stainless = get_lathe_baseline("stainless");
+    let titanium = get_lathe_baseline("titanium");
+    let hardened = get_lathe_baseline("hardenedSteel");
+    let inconel = get_lathe_baseline("inconel");
+
+    assert!(stainless.vc_range.1 < alu.vc_range.0, "Stainless must be slower than aluminum");
+    assert!(titanium.vc_range.1 < stainless.vc_range.0, "Titanium must be slower than stainless");
+    assert!(hardened.vc_range.1 < alu.vc_range.0, "Hardened steel must not fall back to aluminum");
+    assert!(inconel.vc_range.1 < titanium.vc_range.1, "Inconel must not fall back to aluminum");
+}
+
+#[test]
+fn test_helical_bore_interpolation() {
+    let input = HelicalInput {
+        hole_diameter_mm: 16.0,
+        tool_diameter_mm: 10.0,
+        hole_depth_mm: 12.0,
+        pitch_per_rev_mm: 0.8,
+        cutting_feed_mmpm: 1000.0,
+        rpm: 5000.0,
+        climb_milling: true,
+    };
+    let out = calculate_helical(&input);
+    // Helix diameter = 16 - 10 = 6mm; programmed feed = 1000 * (6/16) = 375 mm/min
+    assert!((out.helix_diameter_mm - 6.0).abs() < 1e-6);
+    assert!((out.programmed_feed_mmpm - 375.0).abs() < 1e-3);
+    assert!(out.ramp_angle_deg > 0.0 && out.ramp_angle_deg < 5.0);
+    assert_eq!(out.helical_revolutions, 15);
+    assert!(out.gcode.contains("G03"));
+}
+
+#[test]
+fn test_thread_milling_internal_and_external() {
+    let internal = ThreadMillInput {
+        major_diameter_mm: 12.0,
+        pitch_mm: 1.75,
+        tool_diameter_mm: 8.0,
+        flutes: 3,
+        thread_depth_mm: 15.0,
+        rpm: 4000.0,
+        chipload_mm: 0.04,
+        is_external: false,
+        radial_passes: 2,
+    };
+    let out_int = calculate_thread_mill(&internal);
+    // Internal path dia = 12 - 8 = 4mm; linear feed = 480 mm/min; programmed feed = 480 * (4/12) = 160 mm/min
+    assert!((out_int.path_diameter_mm - 4.0).abs() < 1e-6);
+    assert!((out_int.programmed_feed_mmpm - 160.0).abs() < 1e-3);
+    assert!(out_int.gcode.contains("G03"));
+
+    let mut external = internal.clone();
+    external.is_external = true;
+    let out_ext = calculate_thread_mill(&external);
+    // External path dia = 12 + 8 = 20mm; programmed feed = 480 * (20/12) = 800 mm/min
+    assert!((out_ext.path_diameter_mm - 20.0).abs() < 1e-6);
+    assert!((out_ext.programmed_feed_mmpm - 800.0).abs() < 1e-3);
+    assert!(out_ext.gcode.contains("G02"));
 }
