@@ -42,6 +42,10 @@ pub struct MillingInput {
     pub cut_distance_mm: Option<f64>,
     pub passes: Option<u32>,
     pub unit_system: Option<UnitSystem>,
+    #[serde(default)]
+    pub spindle_hp: Option<f64>,
+    #[serde(default)]
+    pub max_feed_xy_mmpm: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -158,9 +162,10 @@ pub fn calculate_milling(input: &MillingInput) -> MillingOutput {
     let mrr_in3_min = mrr_cm3_min / IN3_TO_CM3;
 
     // Power & Torque (85% machine efficiency)
+    let machine_hp = input.spindle_hp.unwrap_or(TORMACH_HP_MAX).max(0.25);
     let power_kw = (mrr_mm3 * mat.kc) / (60.0 * 1e6 * 0.85);
     let power_hp = power_kw * 1.34102;
-    let load_pct = (((power_hp / TORMACH_HP_MAX) * 100.0).round() as u32).min(200);
+    let load_pct = (((power_hp / machine_hp) * 100.0).round() as u32).min(200);
     let torque_nm = if rpm > 0.0 { (power_kw * 9548.8) / rpm } else { 0.0 };
     let torque_ftlb = torque_nm * 0.73756;
 
@@ -204,7 +209,10 @@ pub fn calculate_milling(input: &MillingInput) -> MillingOutput {
 
     // Warnings
     let mut warnings = Vec::new();
-    let max_feed_xy_mmpm = MAX_FEED_XY_IPM * IN_TO_MM;
+    let max_feed_xy_mmpm = input
+        .max_feed_xy_mmpm
+        .unwrap_or(MAX_FEED_XY_IPM * IN_TO_MM)
+        .max(100.0);
     if rpm_clamped {
         warnings.push(format!(
             "Calculated RPM ({:.0}) exceeds machine maximum limit ({:.0} RPM) — capped at {:.0} RPM.",
@@ -237,7 +245,7 @@ pub fn calculate_milling(input: &MillingInput) -> MillingOutput {
     if load_pct > 100 {
         warnings.push(format!(
             "Spindle motor overload expected ({}% of {:.1} HP peak)! Reduce DOC or feed rate to prevent spindle stall.",
-            load_pct, TORMACH_HP_MAX
+            load_pct, machine_hp
         ));
     }
     if ctm > 1.6 {

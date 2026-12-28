@@ -80,9 +80,19 @@
         </div>
 
         <div class="plate">
-          <div><b>Max Spindle:</b> <span id="plateMaxRpm">10,000</span> RPM · BT30</div>
-          <div><b>Max Feed X/Y:</b> <span id="plateFeedXY">7,620 mm/min</span></div>
-          <div><b>Max Feed Z:</b> <span id="plateFeedZ">5,842 mm/min</span></div>
+          <div style="display:flex; align-items:center; gap:6px; margin-bottom:2px;">
+            <b>Machine:</b>
+            <select id="machineProfileSelect" title="Select CNC Mill Machine Profile" style="padding:2px 6px; font-size:11.5px; height:auto; width:auto; min-width:140px;">
+              <option value="tormach_1100mx" selected>Tormach 1100MX (3 HP)</option>
+              <option value="tormach_770m">Tormach 770M (1.5 HP)</option>
+              <option value="haas_mini">Haas Mini Mill (7.5 HP)</option>
+              <option value="desktop_router">Desktop Router (1.5 HP)</option>
+              <option value="vmc_15hp">Industrial VMC (15 HP)</option>
+              <option value="custom">Custom Machine...</option>
+            </select>
+          </div>
+          <div><b>Max Spindle:</b> <span id="plateMaxRpm">10,000</span> RPM · <span id="plateSpindleHp">3.0</span> HP</div>
+          <div><b>Max Feed X/Y:</b> <span id="plateFeedXY">7,620 mm/min</span> · <b>Z:</b> <span id="plateFeedZ">5,842 mm/min</span></div>
         </div>
       </div>
     </header>
@@ -133,6 +143,15 @@
           <line x1="7" y1="7" x2="7" y2="17" />
         </svg>
         5. Lathe Turning
+      </button>
+
+      <button class="tab-btn" data-tab="tabHelpers">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M12 3a9 9 0 1 0 9 9" />
+          <path d="M12 7a5 5 0 1 0 5 5" />
+          <polyline points="16 3 21 3 21 8" />
+        </svg>
+        6. Helical &amp; Thread Mill
       </button>
     </nav>
 
@@ -241,6 +260,31 @@
             </div>
           </div>
 
+          <!-- CUSTOM MACHINE PROFILE EDITOR (shown when Custom Machine is selected) -->
+          <div id="customMachinePanel" class="field" style="display:none; background:var(--panel-card); border:1px solid var(--brass); border-radius:6px; padding:10px 12px; margin-bottom:14px;">
+            <div style="font-weight:700; font-size:12.5px; color:var(--brass); margin-bottom:8px;">⚙️ Custom Mill Machine Limits</div>
+            <div class="row2">
+              <div class="field" style="margin-bottom:6px;">
+                <label for="custMachineMaxRpm" style="font-size:11.5px;">Max Spindle (RPM)</label>
+                <input type="number" id="custMachineMaxRpm" value="10000" min="500" max="60000" step="500">
+              </div>
+              <div class="field" style="margin-bottom:6px;">
+                <label for="custMachineHp" style="font-size:11.5px;">Spindle Power (HP)</label>
+                <input type="number" id="custMachineHp" value="3.0" min="0.25" max="100" step="0.25">
+              </div>
+            </div>
+            <div class="row2">
+              <div class="field" style="margin-bottom:0;">
+                <label for="custMachineFeedXY" style="font-size:11.5px;">Max XY Feed (mm/min)</label>
+                <input type="number" id="custMachineFeedXY" value="7620" min="100" max="60000" step="100">
+              </div>
+              <div class="field" style="margin-bottom:0;">
+                <label for="custMachineFeedZ" style="font-size:11.5px;">Max Z Feed (mm/min)</label>
+                <input type="number" id="custMachineFeedZ" value="5842" min="100" max="60000" step="100">
+              </div>
+            </div>
+          </div>
+
 
           <!-- MANUAL FEED INPUT (shown in Feed→RPM mode only) -->
           <div class="field feed-override-row" id="feedOverrideRow" style="display:none;">
@@ -270,17 +314,17 @@
           <!-- Operation Basis Selection -->
           <div class="field">
             <label for="opBasis">
-              <span>Operation Strategy (Tool #9 Ref) <span class="help-icon" data-tooltip="Select machining operation. Cutting speed (Vc), chipload (fz), and radial/axial depths automatically load from shop-tested Tool #9 benchmarks.">?</span></span>
+              <span>Operation Strategy <span class="help-icon" data-tooltip="Select a machining operation preset (loads recommended Vc, chipload fz, WOC, and DOC), or pick Custom for full manual control.">?</span></span>
               <span class="val-badge" id="opBasisBadge"
-                style="display:none; margin-left:6px; font-size:11px; padding:2px 6px; background:rgba(217,154,61,0.15); color:var(--brass); border-radius:4px; border:1px solid rgba(217,154,61,0.4);">Tool #9 Ref</span>
+                style="display:none; margin-left:6px; font-size:11px; padding:2px 6px; background:rgba(217,154,61,0.15); color:var(--brass); border-radius:4px; border:1px solid rgba(217,154,61,0.4);">Preset</span>
             </label>
             <select id="opBasis">
-              <option value="facing">Facing — [Facing Ref: 388 m/min | 1273 SFM]</option>
-              <option value="contouring">Contouring — [Tool #9 Ref: 65.52 m/min | 215 SFM]</option>
-              <option value="slotting">Slotting (100% WOC) — [Tool #9 Ref: 58.08 m/min | 191 SFM]</option>
-              <option value="cutting">Cutting (General Milling) — [Tool #9 Ref: 89.35 m/min | 293 SFM]</option>
-              <option value="boring">Boring — [Tool #9 Ref: 119.13 m/min | 391 SFM]</option>
-              <option value="boring_pilot">Boring (6.8 Pilot Hole) — [Tool #9 Ref: 89.35 m/min | 293 SFM]</option>
+              <option value="facing">Facing — (388 m/min | 1273 SFM)</option>
+              <option value="contouring">Contouring — (65.5 m/min | 215 SFM)</option>
+              <option value="slotting">Slotting (100% WOC) — (58.1 m/min | 191 SFM)</option>
+              <option value="cutting">Cutting (General Milling) — (89.4 m/min | 293 SFM)</option>
+              <option value="boring">Boring — (119.1 m/min | 391 SFM)</option>
+              <option value="boring_pilot">Boring (Pilot Hole) — (89.4 m/min | 293 SFM)</option>
               <option value="custom">⚙️ Custom / Manual Sliders</option>
             </select>
           </div>
@@ -373,7 +417,7 @@
           </div>
 
           <div class="field">
-            <label for="chipload">Feed per Tooth ($f_z$) <span class="val" id="chipUnitTag">mm/tooth</span> <span class="help-icon" data-tooltip="Thickness of metal shaved off by each flute per revolution. Too low causes rubbing/heat; too high snaps tool.">?</span></label>
+            <label for="chipload">Feed per Tooth (f<sub>z</sub>) <span class="val" id="chipUnitTag">mm/tooth</span> <span class="help-icon" data-tooltip="Thickness of metal shaved off by each flute per revolution. Too low causes rubbing/heat; too high snaps tool.">?</span></label>
             <input type="number" id="chipload" value="0.08" step="0.001" min="0.0001" max="5">
             <div class="hint" id="chipRangeHint">Typical range: —</div>
           </div>
@@ -414,7 +458,7 @@
         <!-- RIGHT PANEL: CUTTING SPEED CONTROLS, READOUT (DRO), VISUALIZER & ADVANCED METRICS -->
         <section class="panel">
           <div class="panel-header">
-            <h2>Cutting Speed ($V_c$) Controls <span id="vcLockedBadge" class="badge-status danger"
+            <h2>Cutting Speed (V<sub>c</sub>) Controls <span id="vcLockedBadge" class="badge-status danger"
                 style="display:none; margin-left:6px; font-size:11px; vertical-align:middle;">🔒 Derived from
                 Feed</span></h2>
           </div>
@@ -424,7 +468,7 @@
             <div id="lockTool9Bar" class="lock-tool9-bar">
               <label for="lockTool9Vc" style="cursor:pointer; display:flex; align-items:center; gap:8px; font-weight:600; font-size:13px; color:var(--text); margin:0;">
                 <input type="checkbox" id="lockTool9Vc" style="width:16px; height:16px; accent-color:var(--brass); cursor:pointer;">
-                <span>🔒 Lock Surface Speed ($V_c$) to Tool #9 Reference</span>
+                <span>🔒 Lock Surface Speed (V<sub>c</sub>) to Shop Benchmark</span>
               </label>
               <button type="button" id="btnToggleLockTool9" class="btn-lock-toggle" title="Click to toggle Tool #9 lock">
                 <span id="lockStatusIcon">🔓</span> <span id="lockStatusText">Unlocked</span>
@@ -453,7 +497,7 @@
             <!-- Cutting Speed Dual Numeric/Slider Control (Default m/min) -->
             <div class="field">
               <label for="vcNum">
-                Surface Cutting Speed ($V_c$)
+                Surface Cutting Speed (V<sub>c</sub>)
                 <span class="val" id="vcDispVal">388.0 m/min</span>
               </label>
               <div class="dual-input">
@@ -530,7 +574,7 @@
           <!-- MOTOR POWER LOAD BAR (PLACED DIRECTLY BELOW TOOL ENGAGEMENT VISUALIZER) -->
           <div class="load-bar-container">
             <div class="load-bar-label">
-              <span>Estimated Spindle Motor Load (3.0 HP Peak):</span>
+              <span id="millingLoadLabel">Estimated Spindle Motor Load (3.0 HP Peak):</span>
               <strong id="spindleLoadPct">0%</strong>
             </div>
             <div class="load-bar-track">
@@ -541,15 +585,15 @@
           <!-- ADVANCED CNC METRICS GRID -->
           <div class="metrics-grid advanced-only">
             <div class="cell">
-              <div class="k">Surface Speed ($V_c$)</div>
+              <div class="k">Surface Speed (V<sub>c</sub>)</div>
               <div class="v" id="outSFM">—</div>
             </div>
             <div class="cell">
-              <div class="k">Chipload ($f_z$)</div>
+              <div class="k">Chipload (f<sub>z</sub>)</div>
               <div class="v" id="outChip">—</div>
             </div>
             <div class="cell">
-              <div class="k">True Chip Thick ($h_{max}$)</div>
+              <div class="k">True Chip Thick (h<sub>max</sub>)</div>
               <div class="v" id="outChipThin">—</div>
             </div>
 
@@ -580,7 +624,7 @@
             </div>
 
             <div class="cell">
-              <div class="k">Surface Finish ($R_a$)</div>
+              <div class="k">Surface Finish (R<sub>a</sub>)</div>
               <div class="v" id="outSurfaceFinish">—</div>
             </div>
             <div class="cell span-2">
@@ -671,8 +715,8 @@
         <div class="banner-icon">🎯</div>
         <div>
           <h2>Dedicated Drill Speeds, Feeds & Peck Depth Calculator</h2>
-          <p>Calculates Spindle RPM, Drilling Feed Rate ($mm/min$ / IPM), Feed per Rev ($f_{rev}$), Drill Point Tip
-            Length ($L_{tip}$), Pecking Depths ($Q_1, Q_{sub}$), G83/G73 cycle choice, Thrust Force ($N$), and Drilling
+          <p>Calculates Spindle RPM, Drilling Feed Rate (mm/min / IPM), Feed per Rev (f<sub>rev</sub>), Drill Point Tip
+            Length (L<sub>tip</sub>), Pecking Depths (Q<sub>1</sub>, Q<sub>sub</sub>), G83/G73 cycle choice, Thrust Force (N), and Drilling
             Time.</p>
         </div>
       </div>
@@ -713,12 +757,12 @@
 
           <div class="row3">
             <div class="field">
-              <label for="drillDia">Drill Diameter ($D$) (<span class="drillUnitTag">mm</span>)</label>
+              <label for="drillDia">Drill Diameter (D) (<span class="drillUnitTag">mm</span>)</label>
               <input type="number" id="drillDia" value="8" step="0.1" min="0.1" max="100">
             </div>
 
             <div class="field">
-              <label for="drillAngle">Point Angle ($\theta$)</label>
+              <label for="drillAngle">Point Angle (θ)</label>
               <select id="drillAngle">
                 <option value="118">118° (Standard HSS)</option>
                 <option value="135" selected>135° (Split Point Cobalt/Carbide)</option>
@@ -728,7 +772,7 @@
             </div>
 
             <div class="field">
-              <label for="holeDepth">Hole Depth ($H$) (<span class="drillUnitTag">mm</span>)</label>
+              <label for="holeDepth">Hole Depth (H) (<span class="drillUnitTag">mm</span>)</label>
               <input type="number" id="holeDepth" value="35" step="1" min="1" max="500">
               <div class="hint" id="drillLdHint">Hole Depth Ratio: <b>4.38xD</b></div>
             </div>
@@ -785,28 +829,28 @@
           <!-- PECK DRILLING METRICS & CYCLE RECOMMENDATION -->
           <div class="metrics-grid" style="grid-template-columns: repeat(3, 1fr); margin-bottom:16px;">
             <div class="cell">
-              <div class="k">Cutting Speed ($V_c$)</div>
+              <div class="k">Cutting Speed (V<sub>c</sub>)</div>
               <div class="v" id="outDrillVc">—</div>
             </div>
             <div class="cell">
-              <div class="k">Feed / Rev ($f_{rev}$)</div>
+              <div class="k">Feed / Rev (f<sub>rev</sub>)</div>
               <div class="v" id="outDrillFrev">—</div>
             </div>
             <div class="cell">
-              <div class="k">Drill Tip Length ($L_{tip}$)</div>
+              <div class="k">Drill Tip Length (L<sub>tip</sub>)</div>
               <div class="v" id="outDrillTipLen">—</div>
             </div>
 
             <div class="cell">
-              <div class="k">1st Peck Depth ($Q_1$)</div>
+              <div class="k">1st Peck Depth (Q<sub>1</sub>)</div>
               <div class="v" id="outDrillQ1">—</div>
             </div>
             <div class="cell">
-              <div class="k">Subsequent Peck ($Q_{sub}$)</div>
+              <div class="k">Subsequent Peck (Q<sub>sub</sub>)</div>
               <div class="v" id="outDrillQsub">—</div>
             </div>
             <div class="cell">
-              <div class="k">Min Peck Depth ($Q_{min}$)</div>
+              <div class="k">Min Peck Depth (Q<sub>min</sub>)</div>
               <div class="v" id="outDrillQmin">—</div>
             </div>
           </div>
@@ -823,7 +867,7 @@
               <strong id="outDrillTotalTravel">—</strong>
             </div>
             <div class="details-row">
-              <span>Estimated Thrust Force ($F_z$):</span>
+              <span>Estimated Thrust Force (F<sub>z</sub>):</span>
               <strong id="outDrillThrust">—</strong>
             </div>
             <div class="details-row">
@@ -889,15 +933,15 @@
           <!-- FULL DIMENSIONS: FLUTE LENGTH, OVERALL LENGTH, STICKOUT -->
           <div class="row3">
             <div class="field">
-              <label for="invFluteLength">Flute Length $L_c$ (<span class="invUnitTag">mm</span>)</label>
+              <label for="invFluteLength">Flute Length L<sub>c</sub> (<span class="invUnitTag">mm</span>)</label>
               <input type="number" id="invFluteLength" value="18" step="1" min="1" max="250">
             </div>
             <div class="field">
-              <label for="invOal">Overall Length $OAL$ (<span class="invUnitTag">mm</span>)</label>
+              <label for="invOal">Overall Length OAL (<span class="invUnitTag">mm</span>)</label>
               <input type="number" id="invOal" value="50" step="1" min="5" max="500">
             </div>
             <div class="field">
-              <label for="invStickout">Stickout Length $L$ (<span class="invUnitTag">mm</span>)</label>
+              <label for="invStickout">Stickout Length L (<span class="invUnitTag">mm</span>)</label>
               <input type="number" id="invStickout" value="25" step="1" min="2" max="250">
             </div>
           </div>
@@ -1107,13 +1151,13 @@
             </div>
 
             <div class="rec-card">
-              <div class="label">Axial Depth ($A_p$ / DOC)</div>
+              <div class="label">Axial Depth (A<sub>p</sub> / DOC)</div>
               <div class="val" id="recDOC">—</div>
               <div class="sub" id="recDOCPct">— x Diameter</div>
             </div>
 
             <div class="rec-card">
-              <div class="label">Radial Width ($A_e$ / WOC)</div>
+              <div class="label">Radial Width (A<sub>e</sub> / WOC)</div>
               <div class="val" id="recWOC">—</div>
               <div class="sub" id="recWOCPct">— % Engagement</div>
             </div>
@@ -1151,9 +1195,7 @@
       </div>
     </section>
 
-    </section>
-
-    <!-- ==================== TAB 6: LATHE TURNING CALCULATOR ==================== -->
+    <!-- ==================== TAB 5: LATHE TURNING CALCULATOR ==================== -->
     <main id="tabLathe" class="tab-content">
 
       <!-- Machine Info Banner -->
@@ -1161,8 +1203,20 @@
         <div class="lathe-machine-info">
           <span class="lathe-machine-icon">⚙️</span>
           <div>
-            <div class="lathe-machine-name">Tormach 15L Slant-PRO Lathe</div>
-            <div class="lathe-machine-specs">75–3,000 RPM · 1.5 HP cont. / 3.0 HP peak · 8" 3-jaw chuck · 15.5" swing
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <div class="lathe-machine-name" id="latheMachineTitle">Tormach 15L Slant-PRO Lathe</div>
+              <select id="latheMachineProfileSelect" style="padding:3px 8px; font-size:12px; width:auto; height:auto;">
+                <option value="tormach_15l" selected>Tormach 15L Slant-PRO (75–3,000 RPM · 1.5 HP)</option>
+                <option value="haas_tl1">Haas TL-1 Toolroom (60–1,800 RPM · 7.5 HP)</option>
+                <option value="bench_lathe">Mini Bench Lathe (100–2,500 RPM · 0.75 HP)</option>
+                <option value="custom_lathe">Custom Lathe...</option>
+              </select>
+            </div>
+            <div class="lathe-machine-specs" id="latheMachineSpecs">75–3,000 RPM · 1.5 HP cont. / 3.0 HP peak · 8" 3-jaw chuck · 15.5" swing</div>
+            <div id="customLatheMachinePanel" style="display:none; margin-top:8px; gap:8px; flex-wrap:wrap; align-items:center;">
+              <label style="font-size:11.5px; color:var(--text-dim);">Min RPM: <input type="number" id="custLatheMinRpm" value="75" min="10" max="5000" style="width:70px; padding:2px 6px;"></label>
+              <label style="font-size:11.5px; color:var(--text-dim);">Max RPM: <input type="number" id="custLatheMaxRpm" value="3000" min="100" max="15000" style="width:80px; padding:2px 6px;"></label>
+              <label style="font-size:11.5px; color:var(--text-dim);">Power (HP): <input type="number" id="custLatheHp" value="1.5" min="0.25" max="50" step="0.25" style="width:65px; padding:2px 6px;"></label>
             </div>
           </div>
         </div>
@@ -1252,7 +1306,7 @@
 
           <div class="row2">
             <div class="field">
-              <label for="latheNoseRadius">Nose Radius (r_ε) <span class="val" id="latheNrUnitTag">mm</span></label>
+              <label for="latheNoseRadius">Nose Radius (r<sub>ε</sub>) <span class="val" id="latheNrUnitTag">mm</span></label>
               <select id="latheNoseRadius">
                 <option value="0.2">0.2 mm</option>
                 <option value="0.4" selected>0.4 mm</option>
@@ -1395,7 +1449,7 @@
           <!-- Machine Load Bar -->
           <div class="load-bar-container">
             <div class="load-bar-label">
-              <span>Tormach 15L Spindle Load (1.5 HP cont. / 3.0 HP peak):</span>
+              <span id="latheLoadLabel">Tormach 15L Spindle Load (1.5 HP cont.):</span>
               <strong id="latheLoadPct">0%</strong>
             </div>
             <div class="load-bar-track">
@@ -1493,6 +1547,200 @@
       </div>
 
     </main>
+
+    <!-- ==================== TAB 6: HELICAL BORE RAMPING & THREAD MILLING ==================== -->
+    <section id="tabHelpers" class="tab-content">
+      <div class="advisor-banner"
+        style="background: linear-gradient(135deg, rgba(56, 178, 214, 0.15), rgba(214, 158, 54, 0.15)); border-color: var(--brass);">
+        <div class="banner-icon">🌀</div>
+        <div>
+          <h2>Helical Bore Interpolation &amp; Thread Milling Calculators</h2>
+          <p>Compensates programmed circular center-line feed rates for internal/external arcs, checks ramp angles, and generates ready-to-verify G02/G03 helical paths.</p>
+        </div>
+      </div>
+
+      <div class="grid">
+        <!-- LEFT PANEL: HELICAL BORE RAMPING -->
+        <section class="panel">
+          <div class="panel-header">
+            <h2>1. Helical Bore Ramping</h2>
+            <span class="subtitle">F<sub>prog</sub> = F<sub>cut</sub> × (D<sub>hole</sub> − D<sub>tool</sub>) / D<sub>hole</sub></span>
+          </div>
+
+          <div class="row2">
+            <div class="field">
+              <label for="helicalHoleDia">Target Hole Diameter (<span class="helperUnitTag">mm</span>)</label>
+              <input type="number" id="helicalHoleDia" value="16" step="0.5" min="1" max="300">
+            </div>
+            <div class="field">
+              <label for="helicalToolDia">Endmill Diameter (<span class="helperUnitTag">mm</span>)</label>
+              <input type="number" id="helicalToolDia" value="10" step="0.5" min="0.5" max="100">
+            </div>
+          </div>
+
+          <div class="row2">
+            <div class="field">
+              <label for="helicalDepth">Hole Depth (<span class="helperUnitTag">mm</span>)</label>
+              <input type="number" id="helicalDepth" value="12" step="0.5" min="0.5" max="200">
+            </div>
+            <div class="field">
+              <label for="helicalPitch">Z Pitch per Revolution (<span class="helperUnitTag">mm</span>)</label>
+              <input type="number" id="helicalPitch" value="0.8" step="0.1" min="0.05" max="20">
+            </div>
+          </div>
+
+          <div class="row3">
+            <div class="field">
+              <label for="helicalFeed">Linear Cutting Feed (<span class="helperFeedUnitTag">mm/min</span>)</label>
+              <input type="number" id="helicalFeed" value="1000" step="25" min="10" max="20000">
+            </div>
+            <div class="field">
+              <label for="helicalRpm">Spindle RPM</label>
+              <input type="number" id="helicalRpm" value="5000" step="100" min="100" max="50000">
+            </div>
+            <div class="field">
+              <label for="helicalDir">Direction</label>
+              <select id="helicalDir">
+                <option value="climb" selected>Climb (G03 CCW)</option>
+                <option value="conv">Conventional (G02 CW)</option>
+              </select>
+            </div>
+          </div>
+
+          <button id="btnSyncHelicalFromMill" class="sync-btn" style="margin-bottom:14px;">
+            ⚡ Pull Tool Dia, RPM &amp; Feed from Milling Calculator
+          </button>
+
+          <div class="dro">
+            <div class="cell hi">
+              <div class="k">Programmed Center Feed</div>
+              <div class="v" id="outHelicalFeed">—<span id="helicalFeedUnitLbl">mm/min</span></div>
+            </div>
+            <div class="cell hi">
+              <div class="k">Helical Ramp Angle</div>
+              <div class="v" id="outHelicalAngle">—<span>deg</span></div>
+            </div>
+          </div>
+
+          <div class="metrics-grid" style="grid-template-columns: repeat(3, 1fr); margin-top:12px;">
+            <div class="cell">
+              <div class="k">Helix Path Dia</div>
+              <div class="v" id="outHelicalDia">—</div>
+            </div>
+            <div class="cell">
+              <div class="k">Feed Reduction</div>
+              <div class="v" id="outHelicalReduction">—</div>
+            </div>
+            <div class="cell">
+              <div class="k">Revs / Cycle Time</div>
+              <div class="v" id="outHelicalTime">—</div>
+            </div>
+          </div>
+
+          <div id="helicalWarnings" style="margin-top:10px;"></div>
+
+          <div class="milling-gcode-card" style="margin-top:12px;">
+            <div class="milling-gcode-header">
+              <span>🌀 Helical Bore G-Code Preview</span>
+              <button id="btnCopyHelicalGcode" class="copy-btn-mini">📋 Copy</button>
+            </div>
+            <pre id="helicalGcodeBlock" class="gcode-block">; Helical G-code</pre>
+          </div>
+        </section>
+
+        <!-- RIGHT PANEL: THREAD MILLING -->
+        <section class="panel">
+          <div class="panel-header">
+            <h2>2. Thread Milling Calculator</h2>
+            <span class="subtitle">Internal &amp; external circular feed compensation</span>
+          </div>
+
+          <div class="row3">
+            <div class="field">
+              <label for="tmType">Thread Type</label>
+              <select id="tmType">
+                <option value="internal" selected>Internal (G03 Bottom-Up)</option>
+                <option value="external">External (G02 Top-Down)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="tmMajorDia">Major Dia (<span class="helperUnitTag">mm</span>)</label>
+              <input type="number" id="tmMajorDia" value="12" step="0.5" min="2" max="200">
+            </div>
+            <div class="field">
+              <label for="tmPitch">Thread Pitch (<span class="helperUnitTag">mm</span>)</label>
+              <input type="number" id="tmPitch" value="1.75" step="0.25" min="0.25" max="10">
+            </div>
+          </div>
+
+          <div class="row3">
+            <div class="field">
+              <label for="tmToolDia">Thread Mill Dia (<span class="helperUnitTag">mm</span>)</label>
+              <input type="number" id="tmToolDia" value="8" step="0.2" min="0.5" max="50">
+            </div>
+            <div class="field">
+              <label for="tmFlutes">Flutes (Z)</label>
+              <input type="number" id="tmFlutes" value="3" step="1" min="1" max="8">
+            </div>
+            <div class="field">
+              <label for="tmDepth">Thread Depth (<span class="helperUnitTag">mm</span>)</label>
+              <input type="number" id="tmDepth" value="15" step="1" min="1" max="150">
+            </div>
+          </div>
+
+          <div class="row3">
+            <div class="field">
+              <label for="tmRpm">Spindle RPM</label>
+              <input type="number" id="tmRpm" value="4000" step="100" min="100" max="50000">
+            </div>
+            <div class="field">
+              <label for="tmChipload">Chipload f<sub>z</sub> (<span class="helperUnitTag">mm</span>/t)</label>
+              <input type="number" id="tmChipload" value="0.04" step="0.005" min="0.005" max="0.5">
+            </div>
+            <div class="field">
+              <label for="tmPasses">Radial Passes</label>
+              <input type="number" id="tmPasses" value="2" step="1" min="1" max="6">
+            </div>
+          </div>
+
+          <div class="dro" style="margin-top:6px;">
+            <div class="cell hi">
+              <div class="k">Programmed Center Feed</div>
+              <div class="v" id="outTmFeed">—<span id="tmFeedUnitLbl">mm/min</span></div>
+            </div>
+            <div class="cell hi">
+              <div class="k">Pre-Drill / Minor Dia</div>
+              <div class="v" id="outTmMinor">—<span id="tmMinorUnitLbl">mm</span></div>
+            </div>
+          </div>
+
+          <div class="metrics-grid" style="grid-template-columns: repeat(3, 1fr); margin-top:12px;">
+            <div class="cell">
+              <div class="k">Toolpath Dia</div>
+              <div class="v" id="outTmPathDia">—</div>
+            </div>
+            <div class="cell">
+              <div class="k">Radial DOC / Pass</div>
+              <div class="v" id="outTmRadialDoc">—</div>
+            </div>
+            <div class="cell">
+              <div class="k">Est. Thread Time</div>
+              <div class="v" id="outTmTime">—</div>
+            </div>
+          </div>
+
+          <div id="tmWarnings" style="margin-top:10px;"></div>
+
+          <div class="milling-gcode-card" style="margin-top:12px;">
+            <div class="milling-gcode-header">
+              <span>🔩 Thread Milling G-Code Preview</span>
+              <button id="btnCopyTmGcode" class="copy-btn-mini">📋 Copy</button>
+            </div>
+            <pre id="tmGcodeBlock" class="gcode-block">; Thread mill G-code</pre>
+          </div>
+        </section>
+      </div>
+    </section>
 
     <!-- FOOTER -->
     <footer>
@@ -1732,7 +1980,7 @@
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
   <!-- Cache-Busted JS -->
-  <script src="app.js?v=3.1"></script>
+  <script src="app.js?v=3.2"></script>
 </body>
 
 </html>

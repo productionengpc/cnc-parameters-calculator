@@ -4,6 +4,7 @@ use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::thread;
+use std::time::Duration;
 use super::api::handle_api;
 
 pub struct ServerConfig {
@@ -63,13 +64,63 @@ pub fn start_with_listener(listener: TcpListener, config: ServerConfig) -> Resul
 }
 
 fn handle_connection(mut stream: TcpStream, config: &ServerConfig) {
-    let mut buffer = [0u8; 8192];
-    let bytes_read = match stream.read(&mut buffer) {
-        Ok(n) if n > 0 => n,
-        _ => return,
-    };
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(3)));
 
-    let request_str = String::from_utf8_lossy(&buffer[..bytes_read]);
+    const MAX_REQUEST_BYTES: usize = 1024 * 1024;
+    let mut data: Vec<u8> = Vec::with_capacity(4096);
+    let mut chunk = [0u8; 4096];
+    let mut header_end: Option<usize> = None;
+    let mut content_length: usize = 0;
+    let mut sent_continue = false;
+
+    loop {
+        match stream.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(n) => {
+                data.extend_from_slice(&chunk[..n]);
+                if data.len() > MAX_REQUEST_BYTES {
+                    return;
+                }
+                if header_end.is_none() {
+                    if let Some(pos) = find_header_body_split(&data) {
+                        header_end = Some(pos);
+                        let header_str = String::from_utf8_lossy(&data[..pos]);
+                        for line in header_str.lines() {
+                            if let Some((k, v)) = line.split_once(':') {
+                                let key_lower = k.trim().to_ascii_lowercase();
+                                if key_lower == "content-length" {
+                                    content_length = v.trim().parse::<usize>().unwrap_or(0);
+                                } else if key_lower == "expect"
+                                    && v.trim().eq_ignore_ascii_case("100-continue")
+                                    && !sent_continue
+                                {
+                                    let _ = stream.write_all(b"HTTP/1.1 100 Continue\r\n\r\n");
+                                    let _ = stream.flush();
+                                    sent_continue = true;
+                                }
+                            }
+                        }
+                    }
+                }
+                if let Some(pos) = header_end {
+                    if data.len() >= pos + content_length {
+                        break;
+                    }
+                }
+            }
+            Err(_) => break,
+        }
+    }
+
+    if data.is_empty() {
+        return;
+    }
+
+    let head_slice = match header_end {
+        Some(pos) => &data[..pos],
+        None => &data[..],
+    };
+    let request_str = String::from_utf8_lossy(head_slice);
     let mut lines = request_str.lines();
     let request_line = match lines.next() {
         Some(line) => line,
@@ -99,9 +150,13 @@ Access-Control-Allow-Headers: Content-Type\r\n\
 
     // Route API requests
     if path.starts_with("/api") {
-        // Find body after double CRLF
-        let body_bytes = if let Some(pos) = find_header_body_split(&buffer[..bytes_read]) {
-            &buffer[pos..bytes_read]
+        let body_bytes = if let Some(pos) = header_end {
+            let end = (pos + content_length).min(data.len());
+            if content_length > 0 {
+                &data[pos..end]
+            } else {
+                &data[pos..]
+            }
         } else {
             &[]
         };

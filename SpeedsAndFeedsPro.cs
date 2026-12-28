@@ -15,10 +15,21 @@ namespace SpeedsAndFeedsPro
             try
             {
                 string exeDir = AppDomain.CurrentDomain.BaseDirectory;
-                string rustServerExe = Path.Combine(exeDir, "speeds_and_feeds_rust.exe");
-                if (!File.Exists(rustServerExe))
+                string[] candidates = new string[]
                 {
-                    rustServerExe = Path.Combine(exeDir, "target", "release", "speeds_and_feeds_rust.exe");
+                    Path.Combine(exeDir, "cnc_parameters_calculator.exe"),
+                    Path.Combine(exeDir, "target", "release", "cnc_parameters_calculator.exe"),
+                    Path.Combine(exeDir, "speeds_and_feeds_rust.exe"),
+                    Path.Combine(exeDir, "target", "release", "speeds_and_feeds_rust.exe")
+                };
+                string rustServerExe = candidates[0];
+                foreach (string candidate in candidates)
+                {
+                    if (File.Exists(candidate))
+                    {
+                        rustServerExe = candidate;
+                        break;
+                    }
                 }
 
                 // Check if server is already running on port 8080

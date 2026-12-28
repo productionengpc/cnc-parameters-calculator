@@ -256,13 +256,76 @@ const DEFAULT_TOOLS = {
   }
 };
 
+const MILL_MACHINE_PROFILES = {
+  tormach_1100mx: { name: 'Tormach 1100MX', maxRpm: 10000, hp: 3.0,  maxFeedXY_mm: 7620,  maxFeedZ_mm: 5842 },
+  tormach_770m:   { name: 'Tormach 770M',   maxRpm: 10000, hp: 1.5,  maxFeedXY_mm: 3429,  maxFeedZ_mm: 2794 },
+  haas_mini:      { name: 'Haas Mini Mill', maxRpm: 6000,  hp: 7.5,  maxFeedXY_mm: 15240, maxFeedZ_mm: 15240 },
+  desktop_router: { name: 'Desktop Router', maxRpm: 24000, hp: 1.5,  maxFeedXY_mm: 5000,  maxFeedZ_mm: 2500 },
+  vmc_15hp:       { name: 'Industrial VMC', maxRpm: 12000, hp: 15.0, maxFeedXY_mm: 15000, maxFeedZ_mm: 12000 }
+};
+
+const LATHE_MACHINE_PROFILES = {
+  tormach_15l: { name: 'Tormach 15L Slant-PRO Lathe', specs: '75–3,000 RPM · 1.5 HP cont. / 3.0 HP peak · 8" 3-jaw chuck', minRpm: 75, maxRpm: 3000, hp: 1.5 },
+  haas_tl1:    { name: 'Haas TL-1 Toolroom Lathe',    specs: '60–1,800 RPM · 7.5 HP · 16" swing',                            minRpm: 60, maxRpm: 1800, hp: 7.5 },
+  bench_lathe: { name: 'Mini Bench Lathe',            specs: '100–2,500 RPM · 0.75 HP · 3–4" chuck',                         minRpm: 100, maxRpm: 2500, hp: 0.75 }
+};
+
+function getActiveMillMachine() {
+  const key = el('machineProfileSelect') ? el('machineProfileSelect').value : 'tormach_1100mx';
+  if (key === 'custom') {
+    return {
+      name: 'Custom Machine',
+      maxRpm: Math.max(parseInt(el('custMachineMaxRpm')?.value) || 10000, 100),
+      hp: Math.max(parseFloat(el('custMachineHp')?.value) || 3.0, 0.25),
+      maxFeedXY_mm: Math.max(parseFloat(el('custMachineFeedXY')?.value) || 7620, 100),
+      maxFeedZ_mm: Math.max(parseFloat(el('custMachineFeedZ')?.value) || 5842, 100)
+    };
+  }
+  return MILL_MACHINE_PROFILES[key] || MILL_MACHINE_PROFILES.tormach_1100mx;
+}
+
+function getActiveLatheMachine() {
+  const key = el('latheMachineProfileSelect') ? el('latheMachineProfileSelect').value : 'tormach_15l';
+  if (key === 'custom_lathe') {
+    const minRpm = Math.max(parseInt(el('custLatheMinRpm')?.value) || 75, 10);
+    const maxRpm = Math.max(parseInt(el('custLatheMaxRpm')?.value) || 3000, minRpm);
+    const hp = Math.max(parseFloat(el('custLatheHp')?.value) || 1.5, 0.25);
+    return {
+      name: 'Custom CNC Lathe',
+      specs: `${fmt(minRpm)}–${fmt(maxRpm)} RPM · ${hp.toFixed(2)} HP`,
+      minRpm, maxRpm, hp
+    };
+  }
+  return LATHE_MACHINE_PROFILES[key] || LATHE_MACHINE_PROFILES.tormach_15l;
+}
+
+function updateMachinePlateUI() {
+  const m = getActiveMillMachine();
+  if (el('plateMaxRpm')) el('plateMaxRpm').textContent = fmt(m.maxRpm);
+  if (el('plateSpindleHp')) el('plateSpindleHp').textContent = m.hp.toFixed(1);
+  if (el('plateFeedXY')) {
+    el('plateFeedXY').textContent = unit === 'metric'
+      ? `${fmt(m.maxFeedXY_mm)} mm/min`
+      : `${fmt(Math.round(m.maxFeedXY_mm / IN_TO_MM))} IPM`;
+  }
+  if (el('plateFeedZ')) {
+    el('plateFeedZ').textContent = unit === 'metric'
+      ? `${fmt(m.maxFeedZ_mm)} mm/min`
+      : `${fmt(Math.round(m.maxFeedZ_mm / IN_TO_MM))} IPM`;
+  }
+  if (el('millingLoadLabel')) {
+    el('millingLoadLabel').textContent = `Estimated Spindle Motor Load (${m.hp.toFixed(1)} HP Peak):`;
+  }
+}
+
 function getMaxRpm() {
+  const machineMax = getActiveMillMachine().maxRpm;
   const isCustom = el('toggleMaxRpmLimit') && el('toggleMaxRpmLimit').checked;
   if (isCustom) {
     const val = parseInt(el('customMaxRpmInput').value);
     return isNaN(val) || val <= 0 ? 5000 : val;
   }
-  return 10000;
+  return machineMax;
 }
 const MAX_FEED_XY_IN = 300;   // IPM
 
@@ -281,6 +344,7 @@ let is4thAxisActive = false;  // 4th axis starts OFF by default
 let toolMat = 'carbide';
 let userSetDoc = false;
 let lastCalculatedFeed = 0;
+let lastCalculatedRpm = 3000;
 let currentTheme = localStorage.getItem('cnc_theme') || 'dark';
 let experienceMode = localStorage.getItem('cnc_exp_mode') || 'pro';
 let isTool9VcLocked = false;   // Lock Surface Speed (Vc) to Tool #9 reference
@@ -499,15 +563,24 @@ function setUnit(newUnit) {
   el('docUnitTag').textContent = unit === 'metric' ? 'mm' : 'in';
   el('partDiaUnitTag').textContent = unit === 'metric' ? 'mm' : 'in';
   
-  document.querySelectorAll('.advUnitTag, .tapUnitTag, .distUnitTag, .invUnitTag, .drillUnitTag, .latheUnitTag').forEach(lbl => {
+  document.querySelectorAll('.advUnitTag, .tapUnitTag, .distUnitTag, .invUnitTag, .drillUnitTag, .latheUnitTag, .helperUnitTag').forEach(lbl => {
     lbl.textContent = unit === 'metric' ? 'mm' : 'in';
+  });
+  document.querySelectorAll('.helperFeedUnitTag').forEach(lbl => {
+    lbl.textContent = unit === 'metric' ? 'mm/min' : 'IPM';
   });
   if (el('latheNrUnitTag')) el('latheNrUnitTag').textContent = unit === 'metric' ? 'mm' : 'in';
   if (el('latheFrUnitTag')) el('latheFrUnitTag').textContent = unit === 'metric' ? 'mm/rev' : 'in/rev';
   if (el('latheFeedUnitLabel')) el('latheFeedUnitLabel').textContent = unit === 'metric' ? 'mm/min' : 'IPM';
 
-  el('plateFeedXY').textContent = unit === 'metric' ? '7,620 mm/min' : '300 IPM';
-  el('plateFeedZ').textContent = unit === 'metric' ? '5,842 mm/min' : '230 IPM';
+  // Convert Helical & Thread Mill inputs when toggling units
+  ['helicalHoleDia', 'helicalToolDia', 'helicalDepth', 'helicalPitch', 'tmMajorDia', 'tmPitch', 'tmToolDia', 'tmDepth'].forEach(id => {
+    if (el(id)) el(id).value = round(parseFloat(el(id).value) * factor, unit === 'metric' ? 2 : 4);
+  });
+  if (el('helicalFeed')) el('helicalFeed').value = round(parseFloat(el('helicalFeed').value) * factor, unit === 'metric' ? 0 : 1);
+  if (el('tmChipload')) el('tmChipload').value = round(parseFloat(el('tmChipload').value) * factor, unit === 'metric' ? 4 : 5);
+
+  updateMachinePlateUI();
   el('feedUnitLabel').textContent = unit === 'metric' ? 'mm/min' : 'IPM';
   el('chipUnitTag').textContent = unit === 'metric' ? 'mm/tooth' : 'in/tooth';
 
@@ -515,6 +588,8 @@ function setUnit(newUnit) {
   calc();
   calcDrilling();
   calcLathe();
+  calcHelical();
+  calcThreadMill();
 }
 
 // Tool Material Radios
@@ -706,7 +781,7 @@ function populateOperations(materialKey, targetOpId = null) {
       opt.textContent = op.name;
     } else {
       const sfmVal = Math.round(op.vc_m_min / SFM_TO_VC);
-      opt.textContent = `${op.name} — [${op.refTag}: ${op.vc_m_min} m/min | ${sfmVal} SFM]`;
+      opt.textContent = `${op.name} — (${op.vc_m_min} m/min | ${sfmVal} SFM)`;
     }
     opSel.appendChild(opt);
   });
@@ -851,11 +926,11 @@ function setTool9VcLock(locked, showToastNotice = true) {
     applyOperationBasis(activeOp);
     if (el('vcRange')) el('vcRange').disabled = true;
     if (el('vcNum')) el('vcNum').disabled = true;
-    if (showToastNotice) showToast('Surface speed ($V_c$) locked to Tool #9 reference!', 'info');
+    if (showToastNotice) showToast('Surface speed (Vc) locked to shop benchmark!', 'info');
   } else {
     if (el('vcRange') && calcMode !== 'feed_to_rpm') el('vcRange').disabled = false;
     if (el('vcNum') && calcMode !== 'feed_to_rpm') el('vcNum').disabled = false;
-    if (showToastNotice) showToast('Surface speed ($V_c$) unlocked for custom manual input.', 'info');
+    if (showToastNotice) showToast('Surface speed (Vc) unlocked for custom manual input.', 'info');
   }
 
   calc();
@@ -1138,9 +1213,10 @@ function calc() {
     const mrr_mm3_F  = woc_mm * doc_mm * feedActual_mm_F;
     const mrr_cm3_F  = mrr_mm3_F / 1000.0;
     const mrr_in3_F  = mrr_cm3_F / IN3_TO_CM3;
+    const millMachine_F = getActiveMillMachine();
     const power_kW_F = (mrr_mm3_F * mat.Kc) / (60.0 * 1e6 * 0.85);
     const power_HP_F = power_kW_F * 1.34102;
-    const loadPct_F  = Math.min(Math.round((power_HP_F / TORMACH_HP_MAX) * 100), 200);
+    const loadPct_F  = Math.min(Math.round((power_HP_F / millMachine_F.hp) * 100), 200);
     const torque_Nm_F  = rpmBCcapped > 0 ? (power_kW_F * 9548.8) / rpmBCcapped : 0;
     const torque_ftlb_F = torque_Nm_F * 0.73756;
 
@@ -1200,6 +1276,7 @@ function calc() {
     }
 
     lastCalculatedFeed = feedDispF;
+    lastCalculatedRpm = Math.round(rpmBCcapped);
     el('outFeed').innerHTML = `${fmt(feedDispF, feedDispF < 10 ? 2 : 1)}<span id="feedUnitLabel">${unit === 'metric' ? 'mm/min' : 'IPM'}</span>`;
     el('outChip').textContent = `${chipDispF.toFixed(4)} ${chipUnitLblF}`;
     el('outChipThin').textContent = `${(unit === 'metric' ? trueChipThick_mm_F : trueChipThick_mm_F / IN_TO_MM).toFixed(4)} ${unit === 'metric' ? 'mm' : 'in'}`;
@@ -1220,7 +1297,7 @@ function calc() {
     lf.style.background = loadPct_F > 100 ? '#e04a3a' : loadPct_F > 70 ? 'var(--brass)' : 'var(--green)';
 
     let wF = [];
-    const feedXYlimitDisp_F = unit === 'metric' ? MAX_FEED_XY_IN * IN_TO_MM : MAX_FEED_XY_IN;
+    const feedXYlimitDisp_F = unit === 'metric' ? millMachine_F.maxFeedXY_mm : millMachine_F.maxFeedXY_mm / IN_TO_MM;
     const feedUnitStr_F = unit === 'metric' ? 'mm/min' : 'IPM';
 
     if (rpmBCclamped) wF.push(`Calculated RPM (${fmt(rpmBackCalc)}) exceeds machine maximum limit (${fmt(maxRpmLimit)} RPM) — capped at ${fmt(maxRpmLimit)} RPM. Reduce feed rate or increase flute count.`);
@@ -1228,12 +1305,12 @@ function calc() {
     if (deflection_um_F > 20) wF.push(`High tool deflection predicted (${deflection_um_F.toFixed(1)} μm)! Severe chatter & tool breakage risk — reduce stickout length (L/D) or depth of cut.`);
     else if (deflection_um_F > 10) wF.push(`Moderate tool deflection predicted (${deflection_um_F.toFixed(1)} μm) — may cause wall taper or surface finish chatter.`);
     if (ldRatio > 4.0) wF.push(`High stickout L/D ratio (${ldRatio.toFixed(2)}xD)! Rigidity drops by L³ factor. Keep stickout under 4.0x if possible.`);
-    if (loadPct_F > 100) wF.push(`Spindle motor overload expected (${loadPct_F}% of 3.0 HP peak)! Reduce DOC or feed rate to prevent spindle stall.`);
+    if (loadPct_F > 100) wF.push(`Spindle motor overload expected (${loadPct_F}% of ${millMachine_F.hp.toFixed(1)} HP peak)! Reduce DOC or feed rate to prevent spindle stall.`);
     if (ctmF > 1.6) wF.push(`Light radial engagement (${Math.round(wocPct * 100)}%) active — chip thinning compensation factor is ${ctmF.toFixed(2)}x.`);
 
     updateWarningsSystem(wF, 'milling');
 
-    el('vcRangeHint').innerHTML = `🔒 <b>Feed→RPM Mode Active:</b> $V_c$ is derived automatically (${vc_mm_bc.toFixed(0)} mm/min | ${sfm_bc.toFixed(0)} SFM) from your Feed Rate (${userFeedDisp} ${unit === 'metric' ? 'mm/min' : 'IPM'}) &amp; Chipload. Switch to "Vc &rarr; RPM" mode above to adjust $V_c$ directly.`;
+    el('vcRangeHint').innerHTML = `🔒 <b>Feed→RPM Mode Active:</b> V<sub>c</sub> is derived automatically (${vc_mm_bc.toFixed(0)} mm/min | ${sfm_bc.toFixed(0)} SFM) from your Feed Rate (${userFeedDisp} ${unit === 'metric' ? 'mm/min' : 'IPM'}) &amp; Chipload. Switch to "Vc &rarr; RPM" mode above to adjust V<sub>c</sub> directly.`;
     drawToolCanvas(wocPct, deflection_um_F);
     if (is4thAxisActive) calcRotary();
     return; // skip the rest of calc()
@@ -1355,9 +1432,10 @@ function calc() {
   const mrr_cm3 = mrr_mm3 / 1000.0;
   const mrr_in3 = mrr_cm3 / IN3_TO_CM3;
 
+  const millMachine = getActiveMillMachine();
   const power_kW = (mrr_mm3 * mat.Kc) / (60.0 * 1e6 * 0.85);
   const power_HP = power_kW * 1.34102;
-  const loadPct = Math.min(Math.round((power_HP / TORMACH_HP_MAX) * 100), 200);
+  const loadPct = Math.min(Math.round((power_HP / millMachine.hp) * 100), 200);
 
   const torque_Nm = rpmCapped > 0 ? (power_kW * 9548.8) / rpmCapped : 0;
   const torque_ftlb = torque_Nm * 0.73756;
@@ -1419,17 +1497,18 @@ function calc() {
     mrrDisp = mrr_cm3; mrrUnitLbl = 'cm³/min';
     plungeDisp = plungeFeed_mmpm; plungeUnitLbl = 'mm/min'; torqueDisp = torque_Nm; torqueUnitLbl = 'N·m';
     deflDisp = deflection_um; deflUnitLbl = 'μm'; raDisp = surfaceFinish_Ra_um; raUnitLbl = 'μm Ra';
-    feedXYlimitDisp = MAX_FEED_XY_IN * IN_TO_MM;
+    feedXYlimitDisp = millMachine.maxFeedXY_mm;
   } else {
     feedDisp = feedActual_mmpm / IN_TO_MM; chipDisp = chipload_mm / IN_TO_MM; chipUnitLbl = 'in/t';
     speedDispStr = `${fmt(actualVc_m / SFM_TO_VC)} SFM`; 
     mrrDisp = mrr_in3; mrrUnitLbl = 'in³/min';
     plungeDisp = plungeFeed_mmpm / IN_TO_MM; plungeUnitLbl = 'IPM'; torqueDisp = torque_ftlb; torqueUnitLbl = 'ft-lb';
     deflDisp = deflection_in * 1000; deflUnitLbl = 'thou'; raDisp = surfaceFinish_Ra_microin; raUnitLbl = 'μin Ra';
-    feedXYlimitDisp = MAX_FEED_XY_IN;
+    feedXYlimitDisp = millMachine.maxFeedXY_mm / IN_TO_MM;
   }
 
   lastCalculatedFeed = feedDisp;
+  lastCalculatedRpm = Math.round(rpmCapped);
 
   el('outFeed').innerHTML = `${fmt(feedDisp, feedDisp < 10 ? 2 : 1)}<span id="feedUnitLabel">${unit === 'metric' ? 'mm/min' : 'IPM'}</span>`;
   el('outChip').textContent = `${chipDisp.toFixed(4)} ${chipUnitLbl}`;
@@ -1465,7 +1544,7 @@ function calc() {
   if (deflection_um > 20) warnings.push(`High tool deflection predicted (${deflection_um.toFixed(1)} μm)! Severe chatter & tool breakage risk — reduce stickout length (L/D) or depth of cut.`);
   else if (deflection_um > 10) warnings.push(`Moderate tool deflection predicted (${deflection_um.toFixed(1)} μm) — may cause wall taper or surface finish chatter.`);
   if (ldRatio > 4.0) warnings.push(`High stickout L/D ratio (${ldRatio.toFixed(2)}xD)! Rigidity drops by L³ factor. Keep stickout under 4.0x if possible.`);
-  if (loadPct > 100) warnings.push(`Spindle motor overload expected (${loadPct}% of 3.0 HP peak)! Reduce DOC or feed rate to prevent spindle stall.`);
+  if (loadPct > 100) warnings.push(`Spindle motor overload expected (${loadPct}% of ${millMachine.hp.toFixed(1)} HP peak)! Reduce DOC or feed rate to prevent spindle stall.`);
   if (ctm > 1.6) warnings.push(`Light radial engagement (${Math.round(wocPct * 100)}%) active — chip thinning compensation factor is ${ctm.toFixed(2)}x.`);
 
   updateWarningsSystem(warnings, 'milling');
@@ -1910,8 +1989,8 @@ async function deleteToolFromInventory(toolName) {
     await deleteFileFromDisk(toolName);
   }
 
-  renderInventory();
-  populatePresetDropdown();
+  renderInventoryList();
+  populateInventoryDropdown();
 }
 
 // INDIVIDUAL TOOL JSON EXPORTER ({tool_name}.json)
@@ -2216,6 +2295,7 @@ function applyMaterialBaseline(matKey) {
     el('aggressiveness').value = 50;
     if (el('aggNum')) el('aggNum').value = 50;
   } else {
+    const vcUnit = el('vcUnitSelect') ? el('vcUnitSelect').value : 'm_min';
     const vcDispVal = vcUnit === 'mm_min' ? Vc_m_min * 1000 : vcUnit === 'm_min' ? Vc_m_min : Vc_sfm;
     if (el('vcNum')) el('vcNum').value = Math.round(vcDispVal);
     if (el('vcRange')) el('vcRange').value = Math.round(vcDispVal);
@@ -2396,19 +2476,22 @@ const LATHE_OP_DESCRIPTIONS = {
 };
 
 const LATHE_BASELINES = {
-  aluminum:      { vc: [200, 450], fr: [0.10, 0.35], ap: [0.5, 3.0], gcode: 'G01 Z-50.0 F0.20', tip: 'High cutting speeds with polished carbide inserts produce excellent surface finish in aluminum.' },
-  steel_1018:    { vc: [150, 260], fr: [0.12, 0.28], ap: [0.5, 2.5], gcode: 'G01 Z-50.0 F0.18', tip: 'Medium feeds with TiAlN coated carbide inserts ensure effective chip breaking in mild steel.' },
-  steel_4140:    { vc: [120, 210], fr: [0.10, 0.22], ap: [0.5, 2.0], gcode: 'G01 Z-50.0 F0.15', tip: 'Pre-hardened 4140 requires rigid tool post clamping & depth of cut above the work-hardened skin.' },
-  stainless_304: { vc: [90, 160],  fr: [0.08, 0.18], ap: [0.5, 1.8], gcode: 'G01 Z-50.0 F0.12', tip: 'Stainless 304 requires sharp positive-rake inserts to prevent work-hardening during turning.' },
-  titanium_gr5:  { vc: [40, 85],   fr: [0.08, 0.15], ap: [0.3, 1.2], gcode: 'G01 Z-50.0 F0.10', tip: 'Titanium generates intense edge heat — use flood coolant and moderate cutting speeds.' },
+  alu:           { vc: [200, 450], fr: [0.10, 0.35], ap: [0.5, 3.0], gcode: 'G01 Z-50.0 F0.20', tip: 'High cutting speeds with polished carbide inserts produce excellent surface finish in aluminum.' },
+  mildSteel:     { vc: [150, 260], fr: [0.12, 0.28], ap: [0.5, 2.5], gcode: 'G01 Z-50.0 F0.18', tip: 'Medium feeds with TiAlN coated carbide inserts ensure effective chip breaking in mild steel.' },
+  toolSteel:     { vc: [120, 210], fr: [0.10, 0.22], ap: [0.5, 2.0], gcode: 'G01 Z-50.0 F0.15', tip: 'Pre-hardened 4140/D2 requires rigid tool post clamping & depth of cut above the work-hardened skin.' },
+  stainless:     { vc: [90, 160],  fr: [0.08, 0.18], ap: [0.5, 1.8], gcode: 'G01 Z-50.0 F0.12', tip: 'Stainless 304/316 requires sharp positive-rake inserts to prevent work-hardening during turning.' },
   brass:         { vc: [180, 350], fr: [0.10, 0.30], ap: [0.5, 3.0], gcode: 'G01 Z-50.0 F0.20', tip: 'Brass turns rapidly — zero or slightly negative rake prevents tool grabbing.' },
-  plastic:       { vc: [250, 500], fr: [0.15, 0.40], ap: [1.0, 4.0], gcode: 'G01 Z-50.0 F0.25', tip: 'High feed rates & sharp polished tooling prevent plastic from melting on the lathe.' }
+  delrin:        { vc: [250, 500], fr: [0.15, 0.40], ap: [1.0, 4.0], gcode: 'G01 Z-50.0 F0.25', tip: 'High feed rates & sharp polished tooling prevent plastic from melting on the lathe.' },
+  titanium:      { vc: [40, 85],   fr: [0.08, 0.15], ap: [0.3, 1.2], gcode: 'G01 Z-50.0 F0.10', tip: 'Titanium generates intense edge heat — use flood coolant and moderate cutting speeds.' },
+  hardenedSteel: { vc: [45, 95],   fr: [0.05, 0.12], ap: [0.2, 0.8], gcode: 'G01 Z-30.0 F0.08', tip: 'Hardened steel (50+ HRC) requires CBN or ceramic inserts, light DOC, and rigid setup.' },
+  wood:          { vc: [300, 600], fr: [0.15, 0.45], ap: [1.0, 5.0], gcode: 'G01 Z-50.0 F0.30', tip: 'Use sharp positive-rake tooling with dust collection; run dry.' },
+  inconel:       { vc: [25, 55],   fr: [0.06, 0.12], ap: [0.2, 0.8], gcode: 'G01 Z-25.0 F0.08', tip: 'Inconel work-hardens rapidly — use low cutting speed, sharp positive-rake carbide, and heavy flood coolant.' }
 };
 
 function updateLatheMaterialReferenceUI() {
   if (!el('latheMaterial')) return;
-  const matKey = el('latheMaterial').value || 'aluminum';
-  const base = LATHE_BASELINES[matKey] || LATHE_BASELINES.aluminum;
+  const matKey = el('latheMaterial').value || 'alu';
+  const base = LATHE_BASELINES[matKey] || LATHE_BASELINES.alu;
 
   const matName = (MATERIALS[matKey] && MATERIALS[matKey].name) ? MATERIALS[matKey].name : 'Aluminum';
   if (el('latheMatRefTitle')) el('latheMatRefTitle').textContent = `${matName} Turning Parameters`;
@@ -2436,8 +2519,8 @@ function updateLatheMaterialReferenceUI() {
 
 function applyLatheBaseline() {
   if (!el('latheMaterial')) return;
-  const matKey = el('latheMaterial').value || 'aluminum';
-  const base = LATHE_BASELINES[matKey] || LATHE_BASELINES.aluminum;
+  const matKey = el('latheMaterial').value || 'alu';
+  const base = LATHE_BASELINES[matKey] || LATHE_BASELINES.alu;
 
   const apMid = (base.ap[0] + base.ap[1]) / 2;
   const frMid = (base.fr[0] + base.fr[1]) / 2;
@@ -2466,9 +2549,13 @@ function applyLatheBaseline() {
 
 function calcLathe() {
   if (!el('latheMaterial')) return;
-  const matKey = el('latheMaterial').value || 'aluminum';
-  const mat = MATERIALS[matKey] || MATERIALS.aluminum;
-  const base = LATHE_BASELINES[matKey] || LATHE_BASELINES.aluminum;
+  const matKey = el('latheMaterial').value || 'alu';
+  const mat = MATERIALS[matKey] || MATERIALS.alu;
+  const base = LATHE_BASELINES[matKey] || LATHE_BASELINES.alu;
+  const latheMachine = getActiveLatheMachine();
+  if (el('latheMachineTitle')) el('latheMachineTitle').textContent = latheMachine.name;
+  if (el('latheMachineSpecs')) el('latheMachineSpecs').textContent = latheMachine.specs;
+  if (el('latheLoadLabel')) el('latheLoadLabel').textContent = `${latheMachine.name} Spindle Load (${latheMachine.hp.toFixed(2)} HP cont.):`;
 
   const aggPct = (parseInt(el('latheAgg').value) || 50) / 100;
   if (el('latheAggValTag')) el('latheAggValTag').textContent = `${Math.round(aggPct * 100)}% (${aggPct < 0.34 ? 'Light' : aggPct > 0.67 ? 'Heavy' : 'Medium'})`;
@@ -2529,11 +2616,11 @@ function calcLathe() {
   // Kennametal lathe RPM formula: N = (Vc * 1000) / (π * D)
   const rpmTarget = D_mm > 0 ? (vc_m_min * 1000) / (Math.PI * D_mm) : 0;
 
-  // Tormach 15L Slant-PRO Spindle Limits: 75 RPM min, 3,000 RPM max
-  const TORMACH_LATHE_MIN_RPM = 75;
-  const TORMACH_LATHE_MAX_RPM = 3000;
-  const rpmCapped = Math.max(TORMACH_LATHE_MIN_RPM, Math.min(TORMACH_LATHE_MAX_RPM, Math.round(rpmTarget)));
-  const isRpmClamped = rpmTarget > TORMACH_LATHE_MAX_RPM || rpmTarget < TORMACH_LATHE_MIN_RPM;
+  // Active Lathe Machine Spindle Limits
+  const latheMinRpm = latheMachine.minRpm;
+  const latheMaxRpm = latheMachine.maxRpm;
+  const rpmCapped = Math.max(latheMinRpm, Math.min(latheMaxRpm, Math.round(rpmTarget)));
+  const isRpmClamped = rpmTarget > latheMaxRpm || rpmTarget < latheMinRpm;
 
   // Recalculate actual Vc after clamping
   const vcActual_m_min = (rpmCapped * Math.PI * D_mm) / 1000;
@@ -2543,13 +2630,13 @@ function calcLathe() {
   if (isRpmClamped) {
     if (el('latheOutRPM')) el('latheOutRPM').innerHTML = `<span style="color:#e04a3a;">${fmt(rpmCapped)}</span><span>RPM</span>`;
     if (el('latheRpmWarnTag')) el('latheRpmWarnTag').style.display = 'inline-block';
-    if (el('latheRpmHint')) el('latheRpmHint').textContent = rpmTarget > TORMACH_LATHE_MAX_RPM ?
-      `⚠️ Target ${fmt(Math.round(rpmTarget))} RPM capped at 15L Max (3,000 RPM)` :
-      `⚠️ Target ${fmt(Math.round(rpmTarget))} RPM boosted to 15L Min (75 RPM)`;
+    if (el('latheRpmHint')) el('latheRpmHint').textContent = rpmTarget > latheMaxRpm ?
+      `⚠️ Target ${fmt(Math.round(rpmTarget))} RPM capped at ${latheMachine.name} Max (${fmt(latheMaxRpm)} RPM)` :
+      `⚠️ Target ${fmt(Math.round(rpmTarget))} RPM boosted to ${latheMachine.name} Min (${fmt(latheMinRpm)} RPM)`;
   } else {
     if (el('latheOutRPM')) el('latheOutRPM').innerHTML = `${fmt(rpmCapped)}<span>RPM</span>`;
     if (el('latheRpmWarnTag')) el('latheRpmWarnTag').style.display = 'none';
-    if (el('latheRpmHint')) el('latheRpmHint').textContent = `Tormach 15L Direct Spindle Speed`;
+    if (el('latheRpmHint')) el('latheRpmHint').textContent = `${latheMachine.name} Direct Spindle Speed`;
   }
 
   // Lathe Feed Rate: Vf = N * fr (mm/min or IPM)
@@ -2569,8 +2656,7 @@ function calcLathe() {
   const mrr_mm3_sec = (mrr_cm3_min * 1000) / 60;
   const power_kW = (mrr_mm3_sec * mat.Kc) / (1e6 * 0.80);
   const power_HP = power_kW * 1.34102;
-  const TORMACH_LATHE_HP_CONT = 1.5;
-  const loadPct = Math.round((power_HP / TORMACH_LATHE_HP_CONT) * 100);
+  const loadPct = Math.round((power_HP / latheMachine.hp) * 100);
 
   if (el('latheOutPower')) el('latheOutPower').textContent = `${power_HP.toFixed(2)} HP (${power_kW.toFixed(2)} kW)`;
   if (el('latheLoadPct')) el('latheLoadPct').textContent = `${loadPct}%`;
@@ -2981,6 +3067,291 @@ function initResetSessionButton() {
   }
 }
 
+// ==================== MACHINE PROFILES CONTROLLER ====================
+function saveMachineProfiles() {
+  try {
+    const millData = {
+      profile: el('machineProfileSelect')?.value || 'tormach_1100mx',
+      maxRpm: el('custMachineMaxRpm')?.value || 10000,
+      hp: el('custMachineHp')?.value || 3.0,
+      maxFeedXY: el('custMachineFeedXY')?.value || 7620,
+      maxFeedZ: el('custMachineFeedZ')?.value || 5842
+    };
+    localStorage.setItem('cnc_mill_machine_profile', JSON.stringify(millData));
+
+    const latheData = {
+      profile: el('latheMachineProfileSelect')?.value || 'tormach_15l',
+      minRpm: el('custLatheMinRpm')?.value || 75,
+      maxRpm: el('custLatheMaxRpm')?.value || 3000,
+      hp: el('custLatheHp')?.value || 1.5
+    };
+    localStorage.setItem('cnc_lathe_machine_profile', JSON.stringify(latheData));
+  } catch (e) {}
+}
+
+function initMachineProfiles() {
+  try {
+    const savedMill = JSON.parse(localStorage.getItem('cnc_mill_machine_profile') || 'null');
+    if (savedMill) {
+      if (el('machineProfileSelect') && savedMill.profile) el('machineProfileSelect').value = savedMill.profile;
+      if (el('custMachineMaxRpm') && savedMill.maxRpm) el('custMachineMaxRpm').value = savedMill.maxRpm;
+      if (el('custMachineHp') && savedMill.hp) el('custMachineHp').value = savedMill.hp;
+      if (el('custMachineFeedXY') && savedMill.maxFeedXY) el('custMachineFeedXY').value = savedMill.maxFeedXY;
+      if (el('custMachineFeedZ') && savedMill.maxFeedZ) el('custMachineFeedZ').value = savedMill.maxFeedZ;
+    }
+    const savedLathe = JSON.parse(localStorage.getItem('cnc_lathe_machine_profile') || 'null');
+    if (savedLathe) {
+      if (el('latheMachineProfileSelect') && savedLathe.profile) el('latheMachineProfileSelect').value = savedLathe.profile;
+      if (el('custLatheMinRpm') && savedLathe.minRpm) el('custLatheMinRpm').value = savedLathe.minRpm;
+      if (el('custLatheMaxRpm') && savedLathe.maxRpm) el('custLatheMaxRpm').value = savedLathe.maxRpm;
+      if (el('custLatheHp') && savedLathe.hp) el('custLatheHp').value = savedLathe.hp;
+    }
+  } catch (e) {}
+
+  const syncMillPanel = () => {
+    const isCustom = el('machineProfileSelect')?.value === 'custom';
+    if (el('customMachinePanel')) el('customMachinePanel').style.display = isCustom ? 'block' : 'none';
+    updateMachinePlateUI();
+    saveMachineProfiles();
+    calc();
+    calcDrilling();
+  };
+
+  const syncLathePanel = () => {
+    const isCustom = el('latheMachineProfileSelect')?.value === 'custom_lathe';
+    if (el('customLatheMachinePanel')) el('customLatheMachinePanel').style.display = isCustom ? 'flex' : 'none';
+    saveMachineProfiles();
+    calcLathe();
+  };
+
+  if (el('machineProfileSelect')) el('machineProfileSelect').addEventListener('change', syncMillPanel);
+  ['custMachineMaxRpm', 'custMachineHp', 'custMachineFeedXY', 'custMachineFeedZ'].forEach(id => {
+    if (el(id)) el(id).addEventListener('input', syncMillPanel);
+  });
+
+  if (el('latheMachineProfileSelect')) el('latheMachineProfileSelect').addEventListener('change', syncLathePanel);
+  ['custLatheMinRpm', 'custLatheMaxRpm', 'custLatheHp'].forEach(id => {
+    if (el(id)) el(id).addEventListener('input', syncLathePanel);
+  });
+
+  if (el('customMachinePanel')) {
+    el('customMachinePanel').style.display = el('machineProfileSelect')?.value === 'custom' ? 'block' : 'none';
+  }
+  if (el('customLatheMachinePanel')) {
+    el('customLatheMachinePanel').style.display = el('latheMachineProfileSelect')?.value === 'custom_lathe' ? 'flex' : 'none';
+  }
+  updateMachinePlateUI();
+}
+
+// ==================== HELICAL BORE RAMPING & THREAD MILLING ====================
+let helicalReqSeq = 0;
+let threadMillReqSeq = 0;
+
+function computeHelicalLocal(payload) {
+  const dHole = Math.max(payload.hole_diameter_mm, 0.5);
+  const dTool = Math.max(payload.tool_diameter_mm, 0.1);
+  const depth = Math.max(payload.hole_depth_mm, 0.1);
+  const pitch = Math.max(payload.pitch_per_rev_mm, 0.05);
+  const fCut = Math.max(payload.cutting_feed_mmpm, 1.0);
+  const rpm = Math.max(payload.rpm, 100.0);
+  const warnings = [];
+  if (dTool >= dHole) {
+    warnings.push('Tool diameter must be smaller than the target hole diameter!');
+    return {
+      helix_diameter_mm: 0, helix_radius_mm: 0, programmed_feed_mmpm: 0, programmed_feed_ipm: 0,
+      feed_reduction_pct: 100, ramp_angle_deg: 0, helical_revolutions: 0, cycle_time_sec: 0,
+      warnings, gcode: '; Invalid geometry: Tool diameter >= Hole diameter'
+    };
+  }
+  const ratio = dTool / dHole;
+  if (ratio > 0.75) warnings.push(`Tool is ${(ratio * 100).toFixed(0)}% of hole diameter — tight chip evacuation!`);
+  else if (ratio < 0.45) warnings.push(`Tool is only ${(ratio * 100).toFixed(0)}% of hole diameter — leaves an unmachined center core.`);
+  const helixDia = dHole - dTool;
+  const helixRad = helixDia / 2.0;
+  const fProg = fCut * (helixDia / dHole);
+  const feedRed = (1 - helixDia / dHole) * 100;
+  const circ = Math.PI * helixDia;
+  const rampDeg = Math.atan(pitch / circ) * (180 / Math.PI);
+  if (rampDeg > 3.5) warnings.push(`Steep helical ramp angle (${rampDeg.toFixed(2)}°)! Reduce Z pitch per revolution.`);
+  const revs = Math.max(1, Math.ceil(depth / pitch));
+  const zPerRev = depth / revs;
+  const pathLen = Math.hypot(circ, zPerRev) * revs + circ;
+  const cycleSec = fProg > 0 ? (pathLen / fProg) * 60 : 0;
+  const arc = payload.climb_milling ? 'G03' : 'G02';
+  const gcode = `; Helical Bore Interpolation (D_hole=${dHole.toFixed(2)}mm, D_tool=${dTool.toFixed(2)}mm)\nG90 G17 G21\nM03 S${Math.round(rpm)}\nG00 X0.000 Y0.000 Z5.000\nG00 Z1.000\nG01 X${helixRad.toFixed(3)} Y0.000 F${Math.round(fProg)}\n${arc} X${helixRad.toFixed(3)} Y0.000 I-${helixRad.toFixed(3)} J0.000 Z-${depth.toFixed(3)} P${revs} F${Math.round(fProg)}\n${arc} X${helixRad.toFixed(3)} Y0.000 I-${helixRad.toFixed(3)} J0.000 F${Math.round(fProg)}\nG01 X0.000 Y0.000\nG00 Z5.000`;
+  return {
+    helix_diameter_mm: helixDia, helix_radius_mm: helixRad,
+    programmed_feed_mmpm: fProg, programmed_feed_ipm: fProg / IN_TO_MM,
+    feed_reduction_pct: feedRed, ramp_angle_deg: rampDeg,
+    helical_revolutions: revs, cycle_time_sec: cycleSec, warnings, gcode
+  };
+}
+
+function renderHelicalOutput(out) {
+  const feedVal = unit === 'metric' ? out.programmed_feed_mmpm : out.programmed_feed_ipm;
+  const feedUnit = unit === 'metric' ? 'mm/min' : 'IPM';
+  const diaVal = unit === 'metric' ? out.helix_diameter_mm : out.helix_diameter_mm / IN_TO_MM;
+  const diaUnit = unit === 'metric' ? 'mm' : 'in';
+
+  if (el('outHelicalFeed')) el('outHelicalFeed').innerHTML = `${fmt(feedVal, feedVal < 10 ? 2 : 1)}<span id="helicalFeedUnitLbl">${feedUnit}</span>`;
+  if (el('outHelicalAngle')) el('outHelicalAngle').innerHTML = `${out.ramp_angle_deg.toFixed(2)}<span>deg</span>`;
+  if (el('outHelicalDia')) el('outHelicalDia').textContent = `${diaVal.toFixed(unit === 'metric' ? 2 : 3)} ${diaUnit}`;
+  if (el('outHelicalReduction')) el('outHelicalReduction').textContent = `-${out.feed_reduction_pct.toFixed(1)}%`;
+  if (el('outHelicalTime')) el('outHelicalTime').textContent = `${out.helical_revolutions} rev (${out.cycle_time_sec.toFixed(1)}s)`;
+  if (el('helicalWarnings')) {
+    el('helicalWarnings').innerHTML = (out.warnings || []).map(w => `<div class="notice warn"><span>⚠️</span> <div>${w}</div></div>`).join('');
+  }
+  if (el('helicalGcodeBlock')) el('helicalGcodeBlock').textContent = out.gcode || '';
+}
+
+function calcHelical() {
+  if (!el('helicalHoleDia')) return;
+  const toMm = v => unit === 'metric' ? v : v * IN_TO_MM;
+  const payload = {
+    hole_diameter_mm: toMm(parseFloat(el('helicalHoleDia').value) || 16),
+    tool_diameter_mm: toMm(parseFloat(el('helicalToolDia').value) || 10),
+    hole_depth_mm: toMm(parseFloat(el('helicalDepth').value) || 12),
+    pitch_per_rev_mm: toMm(parseFloat(el('helicalPitch').value) || 0.8),
+    cutting_feed_mmpm: toMm(parseFloat(el('helicalFeed').value) || 1000),
+    rpm: parseFloat(el('helicalRpm').value) || 5000,
+    climb_milling: (el('helicalDir')?.value || 'climb') === 'climb'
+  };
+
+  renderHelicalOutput(computeHelicalLocal(payload));
+
+  if (window.location.protocol.startsWith('http')) {
+    const seq = ++helicalReqSeq;
+    fetch('/api/calculate/helical', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    })
+      .then(r => r.ok ? r.json() : null)
+      .then(data => { if (data && seq === helicalReqSeq) renderHelicalOutput(data); })
+      .catch(() => {});
+  }
+}
+
+function computeThreadMillLocal(payload) {
+  const dMajor = Math.max(payload.major_diameter_mm, 1.0);
+  const pitch = Math.max(payload.pitch_mm, 0.2);
+  const dTool = Math.max(payload.tool_diameter_mm, 0.5);
+  const flutes = Math.max(payload.flutes, 1);
+  const depth = Math.max(payload.thread_depth_mm, pitch);
+  const rpm = Math.max(payload.rpm, 100);
+  const fz = Math.max(payload.chipload_mm, 0.005);
+  const passes = Math.max(payload.radial_passes, 1);
+
+  const warnings = [];
+  const threadHeight = 0.6134 * pitch;
+  const minorDia = Math.max(dMajor - 1.08253 * pitch, 0.1);
+  if (!payload.is_external && dTool >= minorDia) {
+    warnings.push(`Thread mill diameter (${dTool.toFixed(2)} mm) must be smaller than the minor/pre-drill diameter (${minorDia.toFixed(2)} mm)!`);
+  }
+  const linFeed = rpm * flutes * fz;
+  const pathDia = payload.is_external ? (dMajor + dTool) : Math.max(dMajor - dTool, 0.01);
+  const fProg = linFeed * (pathDia / dMajor);
+  const pathRad = pathDia / 2.0;
+  const circ = Math.PI * pathDia;
+  const cycleSec = fProg > 0 ? ((Math.hypot(circ, pitch) * passes) / fProg) * 60 : 0;
+  const arc = payload.is_external ? 'G02' : 'G03';
+  const zStart = payload.is_external ? 0.0 : -depth;
+  const zEnd = payload.is_external ? -pitch : -depth + pitch;
+  const gcode = `; Thread Milling (M${dMajor.toFixed(1)}x${pitch.toFixed(2)} | ${passes} passes)\nG90 G17 G21\nM03 S${Math.round(rpm)}\nG00 X0.000 Y0.000 Z5.000\nG00 Z${zStart.toFixed(3)}\nG01 X${pathRad.toFixed(3)} Y0.000 F${Math.round(fProg)}\n${arc} X${pathRad.toFixed(3)} Y0.000 I-${pathRad.toFixed(3)} J0.000 Z${zEnd.toFixed(3)} F${Math.round(fProg)}\nG01 X0.000 Y0.000\nG00 Z5.000`;
+
+  return {
+    minor_diameter_mm: minorDia, thread_height_mm: threadHeight,
+    path_diameter_mm: pathDia, path_radius_mm: pathRad,
+    linear_feed_mmpm: linFeed, programmed_feed_mmpm: fProg, programmed_feed_ipm: fProg / IN_TO_MM,
+    radial_doc_per_pass_mm: threadHeight / passes, cycle_time_sec: cycleSec, warnings, gcode
+  };
+}
+
+function renderThreadMillOutput(out) {
+  const feedVal = unit === 'metric' ? out.programmed_feed_mmpm : out.programmed_feed_ipm;
+  const feedUnit = unit === 'metric' ? 'mm/min' : 'IPM';
+  const dimUnit = unit === 'metric' ? 'mm' : 'in';
+  const fromMm = v => unit === 'metric' ? v : v / IN_TO_MM;
+
+  if (el('outTmFeed')) el('outTmFeed').innerHTML = `${fmt(feedVal, feedVal < 10 ? 2 : 1)}<span id="tmFeedUnitLbl">${feedUnit}</span>`;
+  if (el('outTmMinor')) el('outTmMinor').innerHTML = `${fromMm(out.minor_diameter_mm).toFixed(unit === 'metric' ? 2 : 4)}<span id="tmMinorUnitLbl">${dimUnit}</span>`;
+  if (el('outTmPathDia')) el('outTmPathDia').textContent = `${fromMm(out.path_diameter_mm).toFixed(unit === 'metric' ? 2 : 3)} ${dimUnit}`;
+  if (el('outTmRadialDoc')) el('outTmRadialDoc').textContent = `${fromMm(out.radial_doc_per_pass_mm).toFixed(unit === 'metric' ? 3 : 4)} ${dimUnit}`;
+  if (el('outTmTime')) el('outTmTime').textContent = `${out.cycle_time_sec.toFixed(1)}s`;
+  if (el('tmWarnings')) {
+    el('tmWarnings').innerHTML = (out.warnings || []).map(w => `<div class="notice warn"><span>⚠️</span> <div>${w}</div></div>`).join('');
+  }
+  if (el('tmGcodeBlock')) el('tmGcodeBlock').textContent = out.gcode || '';
+}
+
+function calcThreadMill() {
+  if (!el('tmMajorDia')) return;
+  const toMm = v => unit === 'metric' ? v : v * IN_TO_MM;
+  const payload = {
+    major_diameter_mm: toMm(parseFloat(el('tmMajorDia').value) || 12),
+    pitch_mm: toMm(parseFloat(el('tmPitch').value) || 1.75),
+    tool_diameter_mm: toMm(parseFloat(el('tmToolDia').value) || 8),
+    flutes: parseInt(el('tmFlutes').value) || 3,
+    thread_depth_mm: toMm(parseFloat(el('tmDepth').value) || 15),
+    rpm: parseFloat(el('tmRpm').value) || 4000,
+    chipload_mm: toMm(parseFloat(el('tmChipload').value) || 0.04),
+    is_external: (el('tmType')?.value || 'internal') === 'external',
+    radial_passes: parseInt(el('tmPasses').value) || 2
+  };
+
+  renderThreadMillOutput(computeThreadMillLocal(payload));
+
+  if (window.location.protocol.startsWith('http')) {
+    const seq = ++threadMillReqSeq;
+    fetch('/api/calculate/thread_mill', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    })
+      .then(r => r.ok ? r.json() : null)
+      .then(data => { if (data && seq === threadMillReqSeq) renderThreadMillOutput(data); })
+      .catch(() => {});
+  }
+}
+
+function initHelpersEventListeners() {
+  ['helicalHoleDia', 'helicalToolDia', 'helicalDepth', 'helicalPitch', 'helicalFeed', 'helicalRpm', 'helicalDir'].forEach(id => {
+    if (el(id)) el(id).addEventListener('input', calcHelical);
+    if (el(id)) el(id).addEventListener('change', calcHelical);
+  });
+
+  ['tmType', 'tmMajorDia', 'tmPitch', 'tmToolDia', 'tmFlutes', 'tmDepth', 'tmRpm', 'tmChipload', 'tmPasses'].forEach(id => {
+    if (el(id)) el(id).addEventListener('input', calcThreadMill);
+    if (el(id)) el(id).addEventListener('change', calcThreadMill);
+  });
+
+  if (el('btnSyncHelicalFromMill')) {
+    el('btnSyncHelicalFromMill').addEventListener('click', () => {
+      const millDia = parseFloat(el('diameter')?.value) || 6;
+      if (el('helicalToolDia')) el('helicalToolDia').value = millDia;
+      if (el('helicalHoleDia') && parseFloat(el('helicalHoleDia').value) <= millDia) {
+        el('helicalHoleDia').value = round(millDia * 1.5, unit === 'metric' ? 1 : 3);
+      }
+      if (el('helicalRpm') && lastCalculatedRpm > 0) el('helicalRpm').value = lastCalculatedRpm;
+      if (el('helicalFeed') && lastCalculatedFeed > 0) el('helicalFeed').value = round(lastCalculatedFeed, unit === 'metric' ? 0 : 1);
+      calcHelical();
+      showToast('Synced Tool Diameter, RPM & Feed from Milling Calculator!', 'success');
+    });
+  }
+
+  if (el('btnCopyHelicalGcode')) {
+    el('btnCopyHelicalGcode').addEventListener('click', () => {
+      copyToClipboard(el('helicalGcodeBlock')?.textContent || '', el('btnCopyHelicalGcode'), 'Copied!');
+    });
+  }
+
+  if (el('btnCopyTmGcode')) {
+    el('btnCopyTmGcode').addEventListener('click', () => {
+      copyToClipboard(el('tmGcodeBlock')?.textContent || '', el('btnCopyTmGcode'), 'Copied!');
+    });
+  }
+}
+
 // Initial Initialization
 populateDropdowns();
 populateInventoryDropdown();
@@ -2988,7 +3359,9 @@ renderInventoryList();
 updateVcInputUnitLimits();
 updateMaterialReferenceUI();
 updateLatheMaterialReferenceUI();
+initMachineProfiles();
 initLatheEventListeners();
+initHelpersEventListeners();
 initThemeController();
 initExperienceMode();
 initCopyButtons();
@@ -3015,5 +3388,7 @@ if (window.location.protocol.startsWith('http')) {
 calc();
 calcDrilling();
 calcLathe();
+calcHelical();
+calcThreadMill();
 generateToolAdvice();
 
